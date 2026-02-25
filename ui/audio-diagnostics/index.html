@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Audio MIDI Diagnostics</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="page-bg"></div>
+    <main class="app-shell">
+      <header class="topbar">
+        <h1>Audio vs MIDI Diagnostic Deck</h1>
+        <p>Confronto live tra MP3 originale e 3 conversioni MIDI con continuità di playback e analisi spettro.</p>
+      </header>
+
+      <section class="panel controls">
+        <div class="row">
+          <label for="song-select">Brano</label>
+          <select id="song-select"></select>
+          <button id="load-song">Carica</button>
+          <span id="status" class="status">Inizializzazione...</span>
+        </div>
+
+        <div class="row transport-row">
+          <button id="play-toggle">Play</button>
+          <button id="stop-btn">Stop</button>
+          <button id="test-tone">Test Audio</button>
+          <button id="test-mp3">Test MP3</button>
+          <label for="position-slider">Posizione</label>
+          <input id="position-slider" type="range" min="0" max="1" step="0.001" value="0" />
+          <span id="position-label">00:00 / 00:00</span>
+        </div>
+
+        <div class="row">
+          <span>Uscita audio attiva:</span>
+          <div class="segment" id="track-selector">
+            <button data-track="mp3" class="active">MP3</button>
+            <button data-track="legacy">Legacy MIDI</button>
+            <button data-track="neuralnote">NeuralNote MIDI</button>
+            <button data-track="cli">CLI MIDI</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel status-panel">
+        <div id="status-banner" class="status-banner">Inizializzazione...</div>
+      </section>
+
+      <section class="grid" id="tracks-grid">
+        <article class="panel track-card" data-track="mp3">
+          <h2>MP3 Originale</h2>
+          <div class="meta" id="meta-mp3"></div>
+          <canvas id="spec-mp3" width="500" height="170"></canvas>
+          <div class="peaks" id="peaks-mp3"></div>
+        </article>
+
+        <article class="panel track-card" data-track="legacy">
+          <h2>Legacy Converter</h2>
+          <div class="meta" id="meta-legacy"></div>
+          <canvas id="spec-legacy" width="500" height="170"></canvas>
+          <div class="peaks" id="peaks-legacy"></div>
+        </article>
+
+        <article class="panel track-card" data-track="neuralnote">
+          <h2>NeuralNote Converter</h2>
+          <div class="meta" id="meta-neuralnote"></div>
+          <canvas id="spec-neuralnote" width="500" height="170"></canvas>
+          <div class="peaks" id="peaks-neuralnote"></div>
+        </article>
+
+        <article class="panel track-card" data-track="cli">
+          <h2>CLI Converter</h2>
+          <div class="meta" id="meta-cli"></div>
+          <canvas id="spec-cli" width="500" height="170"></canvas>
+          <div class="peaks" id="peaks-cli"></div>
+        </article>
+      </section>
+    </main>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

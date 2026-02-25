@@ -1,0 +1,219 @@
+{
+  "generatedAt": "2026-02-25T17:18:15.418Z",
+  "reportsCount": 7,
+  "winnerByTrack": [
+    {
+      "inputPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/mp3/Banana Groove.mp3",
+      "bestCaseId": "rand-10",
+      "bestScore": 0.527696,
+      "noteCountDelta": 105,
+      "onsetDurationJaccard": 0.3441,
+      "bestMidiPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/midi/ab-compare/Banana_Groove/neuralnote-best.mid",
+      "reportPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/midi/ab-compare/Banana_Groove/ab-report.json"
+    },
+    {
+      "inputPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/mp3/Deeh.mp3",
+      "bestCaseId": "rand-10",
+      "bestScore": 0.585324,
+      "noteCountDelta": 129,
+      "onsetDurationJaccard": 0.4244,
+      "bestMidiPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/midi/ab-compare/Deeh/neuralnote-best.mid",
+      "reportPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/midi/ab-compare/Deeh/ab-report.json"
+    },
+    {
+      "inputPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/mp3/Poldar Tanz.mp3",
+      "bestCaseId": "rand-10",
+      "bestScore": 0.544556,
+      "noteCountDelta": 184,
+      "onsetDurationJaccard": 0.3583,
+      "bestMidiPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/midi/ab-compare/Poldar_Tanz/neuralnote-best.mid",
+      "reportPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/midi/ab-compare/Poldar_Tanz/ab-report.json"
+    },
+    {
+      "inputPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/mp3/raj DataH.mp3",
+      "bestCaseId": "rand-10",
+      "bestScore": 0.476629,
+      "noteCountDelta": 185,
+      "onsetDurationJaccard": 0.3185,
+      "bestMidiPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/midi/ab-compare/raj_DataH/neuralnote-best.mid",
+      "reportPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/midi/ab-compare/raj_DataH/ab-report.json"
+    },
+    {
+      "inputPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/mp3/Three Hearts.mp3",
+      "bestCaseId": "rand-10",
+      "bestScore": 0.510559,
+      "noteCountDelta": 17,
+      "onsetDurationJaccard": 0.3119,
+      "bestMidiPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/midi/ab-compare/Three_Hearts/neuralnote-best.mid",
+      "reportPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/midi/ab-compare/Three_Hearts/ab-report.json"
+    },
+    {
+      "inputPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/mp3/Un cane una scoreggia un gatto una cacca.mp3",
+      "bestCaseId": "rand-10",
+      "bestScore": 0.557875,
+      "noteCountDelta": 66,
+      "onsetDurationJaccard": 0.3441,
+      "bestMidiPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/midi/ab-compare/Un_cane_una_scoreggia_un_gatto_una_cacca/neuralnote-best.mid",
+      "reportPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/midi/ab-compare/Un_cane_una_scoreggia_un_gatto_una_cacca/ab-report.json"
+    },
+    {
+      "inputPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/mp3/Verdantine Current.mp3",
+      "bestCaseId": "guitar-clean-tight",
+      "bestScore": 0.422358,
+      "noteCountDelta": 397,
+      "onsetDurationJaccard": 0.2215,
+      "bestMidiPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/midi/ab-compare/Verdantine_Current/neuralnote-best.mid",
+      "reportPath": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/midi/ab-compare/Verdantine_Current/ab-report.json"
+    }
+  ],
+  "globalRanking": [
+    {
+      "caseId": "rand-10",
+      "count": 7,
+      "avgScore": 0.510792,
+      "avgAbsNoteDelta": 153.286,
+      "avgOnsetDurationJaccard": 0.328457,
+      "wins": 6
+    },
+    {
+      "caseId": "guitar-clean-tight",
+      "count": 7,
+      "avgScore": 0.422511,
+      "avgAbsNoteDelta": 702.571,
+      "avgOnsetDurationJaccard": 0.2306,
+      "wins": 1
+    },
+    {
+      "caseId": "guitar-clean",
+      "count": 7,
+      "avgScore": 0.421534,
+      "avgAbsNoteDelta": 449,
+      "avgOnsetDurationJaccard": 0.216514,
+      "wins": 0
+    },
+    {
+      "caseId": "rand-8",
+      "count": 7,
+      "avgScore": 0.333731,
+      "avgAbsNoteDelta": 1281,
+      "avgOnsetDurationJaccard": 0.199743,
+      "wins": 0
+    },
+    {
+      "caseId": "rand-13",
+      "count": 7,
+      "avgScore": 0.282527,
+      "avgAbsNoteDelta": 631.429,
+      "avgOnsetDurationJaccard": 0.085914,
+      "wins": 0
+    },
+    {
+      "caseId": "legacyish-tight",
+      "count": 7,
+      "avgScore": 0.27517,
+      "avgAbsNoteDelta": 859,
+      "avgOnsetDurationJaccard": 0.145557,
+      "wins": 0
+    },
+    {
+      "caseId": "rand-17",
+      "count": 7,
+      "avgScore": 0.269209,
+      "avgAbsNoteDelta": 583.571,
+      "avgOnsetDurationJaccard": 0.079486,
+      "wins": 0
+    },
+    {
+      "caseId": "legacyish-melodia",
+      "count": 7,
+      "avgScore": 0.267856,
+      "avgAbsNoteDelta": 1581.429,
+      "avgOnsetDurationJaccard": 0.178,
+      "wins": 0
+    },
+    {
+      "caseId": "rand-9",
+      "count": 7,
+      "avgScore": 0.256702,
+      "avgAbsNoteDelta": 1900.143,
+      "avgOnsetDurationJaccard": 0.155486,
+      "wins": 0
+    },
+    {
+      "caseId": "legacyish-looser",
+      "count": 7,
+      "avgScore": 0.254614,
+      "avgAbsNoteDelta": 389.571,
+      "avgOnsetDurationJaccard": 0.091686,
+      "wins": 0
+    },
+    {
+      "caseId": "rand-7",
+      "count": 7,
+      "avgScore": 0.249879,
+      "avgAbsNoteDelta": 2061.143,
+      "avgOnsetDurationJaccard": 0.116743,
+      "wins": 0
+    },
+    {
+      "caseId": "balanced-default",
+      "count": 7,
+      "avgScore": 0.246222,
+      "avgAbsNoteDelta": 1144.286,
+      "avgOnsetDurationJaccard": 0.133657,
+      "wins": 0
+    },
+    {
+      "caseId": "rand-16",
+      "count": 7,
+      "avgScore": 0.215895,
+      "avgAbsNoteDelta": 1481.286,
+      "avgOnsetDurationJaccard": 0.073029,
+      "wins": 0
+    },
+    {
+      "caseId": "rand-15",
+      "count": 7,
+      "avgScore": 0.210069,
+      "avgAbsNoteDelta": 3157.857,
+      "avgOnsetDurationJaccard": 0.085457,
+      "wins": 0
+    },
+    {
+      "caseId": "rand-14",
+      "count": 7,
+      "avgScore": 0.165745,
+      "avgAbsNoteDelta": 3454,
+      "avgOnsetDurationJaccard": 0.054829,
+      "wins": 0
+    },
+    {
+      "caseId": "rand-12",
+      "count": 7,
+      "avgScore": 0.157445,
+      "avgAbsNoteDelta": 3844,
+      "avgOnsetDurationJaccard": 0.050943,
+      "wins": 0
+    },
+    {
+      "caseId": "rand-18",
+      "count": 7,
+      "avgScore": 0.155941,
+      "avgAbsNoteDelta": 2773.143,
+      "avgOnsetDurationJaccard": 0.056571,
+      "wins": 0
+    },
+    {
+      "caseId": "rand-11",
+      "count": 7,
+      "avgScore": 0.082002,
+      "avgAbsNoteDelta": 127188.571,
+      "avgOnsetDurationJaccard": 0.001557,
+      "wins": 0
+    }
+  ],
+  "wins": {
+    "rand-10": 6,
+    "guitar-clean-tight": 1
+  }
+}

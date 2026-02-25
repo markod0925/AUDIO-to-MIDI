@@ -1,12 +1,21 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { applyTempoMetadataToMidi } from './midi-tempo-map.mjs';
 
 const MIDI_EXTENSIONS = new Set(['.mid', '.midi']);
 const AUDIO_EXTENSIONS = new Set(['.wav', '.mp3', '.ogg']);
 const BASIC_PITCH_MODEL_SAMPLE_RATE = 22050;
 const BASIC_PITCH_MODEL_FFT_HOP = 256;
 const BASIC_PITCH_ANNOTATIONS_FPS = Math.floor(BASIC_PITCH_MODEL_SAMPLE_RATE / BASIC_PITCH_MODEL_FFT_HOP);
+const TFJS_NOISY_LOG_PATTERNS = [
+  /^platform node has already been set\./i,
+  /^cpu backend was already registered\./i,
+  /^the kernel ['"].+['"] for backend ['"].+['"] is already registered$/i,
+  /^============================$/,
+  /^hi, looks like you are running tensorflow\.js in node\.js\./i,
+  /^to speed things up dramatically, install our node backend/i
+];
 const AUDIO_CONVERSION_PRESETS = {
   accurate: {
     noteSegmentationThreshold: 0.55,
@@ -104,6 +113,14 @@ function noteLengthMsToFrames(minNoteLengthMs) {
 function toFiniteNumber(value, fallback = 0) {
   const safe = Number(value);
   return Number.isFinite(safe) ? safe : fallback;
+}
+
+function resolveMidiTempoBpm(options, fallbackTempoBpm = 120) {
+  const override = Number(options?.tempoBpm);
+  if (Number.isFinite(override) && override > 0) {
+    return clamp(override, 20, 300);
+  }
+  return clamp(toFiniteNumber(fallbackTempoBpm, 120), 20, 300);
 }
 
 function safeProgressHandler(options) {
@@ -207,27 +224,60 @@ function normalizeModuleExports(moduleValue) {
   return moduleValue;
 }
 
-function extendMidiTimelineToAudioDuration(midi, audioDurationSeconds, fallbackTempoBpm) {
-  if (!midi || !midi.header || !Number.isFinite(audioDurationSeconds) || audioDurationSeconds < 0) return;
+function toLogLine(value) {
+  if (typeof value === 'string') return value;
+  if (value instanceof Error) return value.message || value.stack || String(value);
+  return String(value);
+}
 
-  const safeBpm = clamp(toFiniteNumber(fallbackTempoBpm, 120), 20, 300);
-  const endTick = Math.max(0, Math.round(toFiniteNumber(midi.header.secondsToTicks(audioDurationSeconds), 0)));
+function isNoisyTfjsLogLine(line) {
+  const normalized = String(line || '')
+    .replace(/\x1B\[[0-9;]*m/g, '')
+    .trim()
+    .toLowerCase();
+  if (!normalized) return false;
+  return TFJS_NOISY_LOG_PATTERNS.some((pattern) => pattern.test(normalized));
+}
 
-  const rawTempos = Array.isArray(midi.header.tempos) ? [...midi.header.tempos] : [];
-  const sameTickIndex = rawTempos.findIndex((entry) => Math.round(toFiniteNumber(entry?.ticks, 0)) === endTick);
-  if (sameTickIndex >= 0) {
-    rawTempos[sameTickIndex] = {
-      ...rawTempos[sameTickIndex],
-      ticks: endTick,
-      bpm: safeBpm
+let noisyTfjsConsoleFilterDepth = 0;
+
+async function withFilteredTfjsLogs(task) {
+  const originalConsole = noisyTfjsConsoleFilterDepth === 0
+    ? {
+        log: console.log,
+        info: console.info,
+        warn: console.warn,
+        error: console.error
+      }
+    : null;
+
+  if (originalConsole) {
+    const wrapConsoleMethod = (methodName) => {
+      const original = originalConsole[methodName];
+      console[methodName] = (...args) => {
+        const line = args.map((arg) => toLogLine(arg)).join(' ');
+        if (isNoisyTfjsLogLine(line)) return;
+        original(...args);
+      };
     };
-  } else {
-    rawTempos.push({ ticks: endTick, bpm: safeBpm });
+    wrapConsoleMethod('log');
+    wrapConsoleMethod('info');
+    wrapConsoleMethod('warn');
+    wrapConsoleMethod('error');
   }
 
-  rawTempos.sort((left, right) => toFiniteNumber(left?.ticks, 0) - toFiniteNumber(right?.ticks, 0));
-  midi.header.tempos = rawTempos;
-  midi.header.update?.();
+  noisyTfjsConsoleFilterDepth += 1;
+  try {
+    return await task();
+  } finally {
+    noisyTfjsConsoleFilterDepth = Math.max(0, noisyTfjsConsoleFilterDepth - 1);
+    if (originalConsole && noisyTfjsConsoleFilterDepth === 0) {
+      console.log = originalConsole.log;
+      console.info = originalConsole.info;
+      console.warn = originalConsole.warn;
+      console.error = originalConsole.error;
+    }
+  }
 }
 
 function ensureTfjsNodeUtilCompatibility(require) {
@@ -343,9 +393,14 @@ export function createAudioToMidiConverter(config = {}) {
 
     tensorflowRuntimePromise = (async () => {
       reportProgress(options, 'Initializing TensorFlow runtime...', 0.06);
+      if (!normalizeText(process.env.TF_CPP_MIN_LOG_LEVEL)) {
+        process.env.TF_CPP_MIN_LOG_LEVEL = '2';
+      }
       try {
-        ensureTfjsNodeUtilCompatibility(require);
-        const tfNodeModule = normalizeModuleExports(await import('@tensorflow/tfjs-node'));
+        const tfNodeModule = await withFilteredTfjsLogs(async () => {
+          ensureTfjsNodeUtilCompatibility(require);
+          return normalizeModuleExports(await import('@tensorflow/tfjs-node'));
+        });
         const tfNode = tfNodeModule;
         if (typeof tfNode?.loadGraphModel !== 'function' || typeof tfNode?.io?.fromMemory !== 'function') {
           throw new Error('Invalid TensorFlow Node runtime.');
@@ -354,7 +409,7 @@ export function createAudioToMidiConverter(config = {}) {
         reportProgress(options, 'TensorFlow Node backend ready.', 0.08);
         return tfNode;
       } catch {
-        const tfModule = normalizeModuleExports(await import('@tensorflow/tfjs'));
+        const tfModule = await withFilteredTfjsLogs(async () => normalizeModuleExports(await import('@tensorflow/tfjs')));
         const tf = tfModule;
         if (typeof tf?.loadGraphModel !== 'function' || typeof tf?.io?.fromMemory !== 'function') {
           throw new Error('TensorFlow runtime is not available.');
@@ -463,11 +518,9 @@ export function createAudioToMidiConverter(config = {}) {
     const minFreq = Number.isFinite(minPitchHz) && minPitchHz > 0 ? minPitchHz : null;
 
     reportProgress(options, 'Loading conversion model...', 0.04);
-    const [{ default: decodeAudio }, basicPitchModule, toneMidiModule] = await Promise.all([
-      import('audio-decode'),
-      import('@spotify/basic-pitch'),
-      import('@tonejs/midi')
-    ]);
+    const [{ default: decodeAudio }, basicPitchModule, toneMidiModule] = await withFilteredTfjsLogs(async () =>
+      Promise.all([import('audio-decode'), import('@spotify/basic-pitch'), import('@tonejs/midi')])
+    );
 
     const tf = await loadTensorflowRuntime(options);
     const { BasicPitch, outputToNotesPoly, noteFramesToTime, addPitchBendsToNoteEvents } = basicPitchModule;
@@ -529,7 +582,12 @@ export function createAudioToMidiConverter(config = {}) {
     }
 
     const midi = new Midi();
-    midi.header.setTempo(clamp(toFiniteNumber(presetSettings.midiTempo, 120), 20, 300));
+    const midiTempoBpm = resolveMidiTempoBpm(options, presetSettings.midiTempo);
+    applyTempoMetadataToMidi(midi, {
+      tempoBpm: midiTempoBpm,
+      tempoMap: options?.tempoMap,
+      audioDurationSeconds
+    });
     const track = midi.addTrack();
 
     for (const note of noteEvents) {
@@ -552,8 +610,6 @@ export function createAudioToMidiConverter(config = {}) {
       const velocity = clamp(boostedVelocity, presetSettings.velocityFloor, 1);
       track.addNote({ midi: pitch, time, duration, velocity });
     }
-
-    extendMidiTimelineToAudioDuration(midi, audioDurationSeconds, presetSettings.midiTempo);
 
     reportProgress(options, 'Finalizing MIDI file...', 0.98);
     const midiBytes = midi.toArray();

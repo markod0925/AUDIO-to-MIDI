@@ -1,0 +1,193 @@
+:root {
+  --bg-0: #08131f;
+  --bg-1: #0f1f2f;
+  --panel: rgba(15, 29, 45, 0.82);
+  --panel-border: rgba(124, 216, 255, 0.22);
+  --text: #e9f5ff;
+  --muted: #9bb7ca;
+  --accent: #5ed2ff;
+  --accent-2: #f8c96b;
+  --danger: #ff9f7a;
+  --good: #8cf2b3;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: "Avenir Next", "Segoe UI", Tahoma, sans-serif;
+  color: var(--text);
+  background: var(--bg-0);
+}
+
+.page-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(1200px 600px at 15% 10%, rgba(94, 210, 255, 0.13), transparent),
+    radial-gradient(900px 500px at 85% 8%, rgba(248, 201, 107, 0.12), transparent),
+    linear-gradient(165deg, var(--bg-0), var(--bg-1));
+}
+
+.app-shell {
+  width: min(1420px, 96vw);
+  margin: 24px auto 42px;
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: clamp(1.6rem, 3.2vw, 2.7rem);
+  letter-spacing: 0.02em;
+}
+
+.topbar p {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+.panel {
+  margin-top: 16px;
+  border: 1px solid var(--panel-border);
+  border-radius: 18px;
+  padding: 14px;
+  background: var(--panel);
+  backdrop-filter: blur(6px);
+}
+
+.controls .row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.controls .row:last-child {
+  margin-bottom: 0;
+}
+
+label,
+span,
+.status {
+  font-size: 0.95rem;
+}
+
+select,
+button,
+input[type="range"] {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--text);
+  padding: 9px 11px;
+  font-size: 0.95rem;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--accent);
+}
+
+.transport-row input[type="range"] {
+  min-width: 240px;
+  flex: 1;
+}
+
+.status {
+  color: var(--accent-2);
+}
+
+.status-panel {
+  margin-top: 10px;
+  padding: 10px 14px;
+}
+
+.status-banner {
+  min-height: 22px;
+  font-size: 0.95rem;
+  color: var(--accent-2);
+  letter-spacing: 0.01em;
+}
+
+.status-banner[data-error='1'] {
+  color: var(--danger);
+}
+
+.segment {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.segment button {
+  min-width: 112px;
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.segment button.active {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px rgba(94, 210, 255, 0.45);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.track-card {
+  position: relative;
+}
+
+.track-card.active {
+  border-color: rgba(94, 210, 255, 0.7);
+}
+
+.track-card h2 {
+  margin: 0 0 10px;
+  font-size: 1.15rem;
+}
+
+.meta {
+  color: var(--muted);
+  font-size: 0.9rem;
+  min-height: 44px;
+  margin-bottom: 8px;
+}
+
+canvas {
+  width: 100%;
+  height: 180px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #040a11;
+}
+
+.peaks {
+  margin-top: 8px;
+  font-size: 0.84rem;
+  color: #d4e7f6;
+  max-height: 138px;
+  overflow: auto;
+  line-height: 1.36;
+}
+
+.peaks .head {
+  color: var(--accent-2);
+  margin-bottom: 4px;
+}
+
+@media (max-width: 980px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}

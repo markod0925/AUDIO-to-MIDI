@@ -1,0 +1,79 @@
+{
+  "generatedAt": "2026-02-25T22:05:00.808Z",
+  "inputDir": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/Audio/mp3",
+  "outputDir": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/Audio/midi_cli_neuralnote",
+  "cliMode": "neuralnote",
+  "wallSeconds": 234.824,
+  "totals": {
+    "bpmSeconds": 101.856,
+    "legacySeconds": 52.194,
+    "neuralnoteSeconds": 39.033,
+    "cliSeconds": 41.499,
+    "summedFileSeconds": 234.788
+  },
+  "files": [
+    {
+      "file": "Audio/mp3/Banana Groove.mp3",
+      "bpmSeconds": 67.303,
+      "legacySeconds": 12.623,
+      "neuralnoteSeconds": 5.615,
+      "cliSeconds": 6.114,
+      "totalSeconds": 91.689,
+      "status": "ok"
+    },
+    {
+      "file": "Audio/mp3/Deeh.mp3",
+      "bpmSeconds": 5.427,
+      "legacySeconds": 5.977,
+      "neuralnoteSeconds": 4.838,
+      "cliSeconds": 5.101,
+      "totalSeconds": 21.37,
+      "status": "ok"
+    },
+    {
+      "file": "Audio/mp3/Poldar Tanz.mp3",
+      "bpmSeconds": 5.693,
+      "legacySeconds": 6.458,
+      "neuralnoteSeconds": 5.481,
+      "cliSeconds": 5.911,
+      "totalSeconds": 23.575,
+      "status": "ok"
+    },
+    {
+      "file": "Audio/mp3/raj DataH.mp3",
+      "bpmSeconds": 4.101,
+      "legacySeconds": 4.719,
+      "neuralnoteSeconds": 4.221,
+      "cliSeconds": 4.664,
+      "totalSeconds": 17.731,
+      "status": "ok"
+    },
+    {
+      "file": "Audio/mp3/Three Hearts.mp3",
+      "bpmSeconds": 6.545,
+      "legacySeconds": 7.823,
+      "neuralnoteSeconds": 6.674,
+      "cliSeconds": 6.942,
+      "totalSeconds": 28.013,
+      "status": "ok"
+    },
+    {
+      "file": "Audio/mp3/Un cane una scoreggia un gatto una cacca.mp3",
+      "bpmSeconds": 5.531,
+      "legacySeconds": 6.42,
+      "neuralnoteSeconds": 5.483,
+      "cliSeconds": 5.82,
+      "totalSeconds": 23.28,
+      "status": "ok"
+    },
+    {
+      "file": "Audio/mp3/Verdantine Current.mp3",
+      "bpmSeconds": 7.256,
+      "legacySeconds": 8.174,
+      "neuralnoteSeconds": 6.721,
+      "cliSeconds": 6.947,
+      "totalSeconds": 29.13,
+      "status": "ok"
+    }
+  ]
+}

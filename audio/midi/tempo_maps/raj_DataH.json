@@ -1,0 +1,342 @@
+{
+  "source": "Audio/mp3/raj DataH.mp3",
+  "bpm": 174.07978548507873,
+  "tempo_map": [
+    {
+      "timeSeconds": 0,
+      "bpm": 52.2
+    },
+    {
+      "timeSeconds": 1.486077,
+      "bpm": 69.6
+    },
+    {
+      "timeSeconds": 2.972154,
+      "bpm": 87
+    },
+    {
+      "timeSeconds": 4.458231,
+      "bpm": 87
+    },
+    {
+      "timeSeconds": 5.944308,
+      "bpm": 87
+    },
+    {
+      "timeSeconds": 7.430385,
+      "bpm": 87
+    },
+    {
+      "timeSeconds": 8.916463,
+      "bpm": 104.6
+    },
+    {
+      "timeSeconds": 10.40254,
+      "bpm": 122
+    },
+    {
+      "timeSeconds": 11.888617,
+      "bpm": 139.4
+    },
+    {
+      "timeSeconds": 13.374694,
+      "bpm": 156.8
+    },
+    {
+      "timeSeconds": 14.860771,
+      "bpm": 174.2
+    },
+    {
+      "timeSeconds": 16.346848,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 17.832925,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 19.319002,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 20.805079,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 22.291156,
+      "bpm": 156.6
+    },
+    {
+      "timeSeconds": 23.777234,
+      "bpm": 156.6
+    },
+    {
+      "timeSeconds": 25.263311,
+      "bpm": 156.6
+    },
+    {
+      "timeSeconds": 26.749388,
+      "bpm": 156.6
+    },
+    {
+      "timeSeconds": 28.235465,
+      "bpm": 156.6
+    },
+    {
+      "timeSeconds": 29.721542,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 31.207619,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 32.693696,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 34.179773,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 35.66585,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 37.151927,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 38.638005,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 40.124082,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 41.610159,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 43.096236,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 44.582313,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 46.06839,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 47.554467,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 49.040544,
+      "bpm": 174.2
+    },
+    {
+      "timeSeconds": 50.526621,
+      "bpm": 174.2
+    },
+    {
+      "timeSeconds": 52.012698,
+      "bpm": 174.2
+    },
+    {
+      "timeSeconds": 53.498776,
+      "bpm": 174.2
+    },
+    {
+      "timeSeconds": 54.984853,
+      "bpm": 174.2
+    },
+    {
+      "timeSeconds": 56.47093,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 57.957007,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 59.443084,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 60.929161,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 62.415238,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 63.901315,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 65.387392,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 66.873469,
+      "bpm": 156.6
+    },
+    {
+      "timeSeconds": 68.359546,
+      "bpm": 139.2
+    },
+    {
+      "timeSeconds": 69.845624,
+      "bpm": 121.8
+    },
+    {
+      "timeSeconds": 71.331701,
+      "bpm": 104.4
+    },
+    {
+      "timeSeconds": 72.817778,
+      "bpm": 87
+    },
+    {
+      "timeSeconds": 74.303855,
+      "bpm": 87
+    },
+    {
+      "timeSeconds": 75.789932,
+      "bpm": 104.6
+    },
+    {
+      "timeSeconds": 77.276009,
+      "bpm": 122.2
+    },
+    {
+      "timeSeconds": 78.762086,
+      "bpm": 139.6
+    },
+    {
+      "timeSeconds": 80.248163,
+      "bpm": 157
+    },
+    {
+      "timeSeconds": 81.73424,
+      "bpm": 174.4
+    },
+    {
+      "timeSeconds": 83.220317,
+      "bpm": 174.2
+    },
+    {
+      "timeSeconds": 84.706395,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 86.192472,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 87.678549,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 89.164626,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 90.650703,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 92.13678,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 93.622857,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 95.108934,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 96.595011,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 98.081088,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 99.567166,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 101.053243,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 102.53932,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 104.025397,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 105.511474,
+      "bpm": 174.2
+    },
+    {
+      "timeSeconds": 106.997551,
+      "bpm": 174.2
+    },
+    {
+      "timeSeconds": 108.483628,
+      "bpm": 174.2
+    },
+    {
+      "timeSeconds": 109.969705,
+      "bpm": 174.2
+    },
+    {
+      "timeSeconds": 111.455782,
+      "bpm": 174.2
+    },
+    {
+      "timeSeconds": 112.941859,
+      "bpm": 174
+    },
+    {
+      "timeSeconds": 114.427937,
+      "bpm": 156.6
+    },
+    {
+      "timeSeconds": 115.914014,
+      "bpm": 139.2
+    },
+    {
+      "timeSeconds": 117.400091,
+      "bpm": 120.4
+    },
+    {
+      "timeSeconds": 118.886168,
+      "bpm": 115.2
+    },
+    {
+      "timeSeconds": 120.372245,
+      "bpm": 110.4
+    },
+    {
+      "timeSeconds": 121.858322,
+      "bpm": 93
+    },
+    {
+      "timeSeconds": 123.344399,
+      "bpm": 75.6
+    }
+  ]
+}

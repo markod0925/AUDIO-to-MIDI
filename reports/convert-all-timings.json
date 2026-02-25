@@ -1,0 +1,79 @@
+{
+  "generatedAt": "2026-02-25T15:38:43.963Z",
+  "inputDir": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/mp3",
+  "outputDir": "/mnt/c/Dati/Marco/GameDev/AUDIO-to-MIDI/audio/midi",
+  "cliMode": "legacy",
+  "wallSeconds": 2590.185,
+  "totals": {
+    "bpmSeconds": 73.962,
+    "legacySeconds": 1222.821,
+    "neuralnoteSeconds": 37.34,
+    "cliSeconds": 1255.896,
+    "summedFileSeconds": 2590.157
+  },
+  "files": [
+    {
+      "file": "audio/mp3/Banana Groove.mp3",
+      "bpmSeconds": 60.813,
+      "legacySeconds": 181.534,
+      "neuralnoteSeconds": 5.727,
+      "cliSeconds": 184.746,
+      "totalSeconds": 432.839,
+      "status": "ok"
+    },
+    {
+      "file": "audio/mp3/Deeh.mp3",
+      "bpmSeconds": 2.145,
+      "legacySeconds": 152.787,
+      "neuralnoteSeconds": 4.537,
+      "cliSeconds": 156.229,
+      "totalSeconds": 315.716,
+      "status": "ok"
+    },
+    {
+      "file": "audio/mp3/Poldar Tanz.mp3",
+      "bpmSeconds": 2.18,
+      "legacySeconds": 183.18,
+      "neuralnoteSeconds": 5.528,
+      "cliSeconds": 186.886,
+      "totalSeconds": 377.794,
+      "status": "ok"
+    },
+    {
+      "file": "audio/mp3/raj DataH.mp3",
+      "bpmSeconds": 1.544,
+      "legacySeconds": 129.085,
+      "neuralnoteSeconds": 3.908,
+      "cliSeconds": 132.531,
+      "totalSeconds": 267.084,
+      "status": "ok"
+    },
+    {
+      "file": "audio/mp3/Three Hearts.mp3",
+      "bpmSeconds": 2.484,
+      "legacySeconds": 207.019,
+      "neuralnoteSeconds": 6.442,
+      "cliSeconds": 213.729,
+      "totalSeconds": 429.696,
+      "status": "ok"
+    },
+    {
+      "file": "audio/mp3/Un cane una scoreggia un gatto una cacca.mp3",
+      "bpmSeconds": 2.225,
+      "legacySeconds": 170.164,
+      "neuralnoteSeconds": 5.175,
+      "cliSeconds": 174.923,
+      "totalSeconds": 352.508,
+      "status": "ok"
+    },
+    {
+      "file": "audio/mp3/Verdantine Current.mp3",
+      "bpmSeconds": 2.571,
+      "legacySeconds": 199.052,
+      "neuralnoteSeconds": 6.023,
+      "cliSeconds": 206.852,
+      "totalSeconds": 414.52,
+      "status": "ok"
+    }
+  ]
+}

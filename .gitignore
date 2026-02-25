@@ -5,3 +5,5 @@ tmp/
 build/
 .idea/
 .vscode/
+/.venv-tempo
+soundfonts/MuseScore_General.sf2

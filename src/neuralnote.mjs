@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { applyTempoMetadataToMidi } from './midi-tempo-map.mjs';
 
 const MIDI_EXTENSIONS = new Set(['.mid', '.midi']);
 const AUDIO_EXTENSIONS = new Set(['.wav', '.mp3', '.ogg']);
@@ -78,6 +79,14 @@ function clamp(value, min, max) {
 function toFiniteNumber(value, fallback = 0) {
   const safe = Number(value);
   return Number.isFinite(safe) ? safe : fallback;
+}
+
+function resolveMidiTempoBpm(options, fallbackTempoBpm = 120) {
+  const override = Number(options?.tempoBpm);
+  if (Number.isFinite(override) && override > 0) {
+    return clamp(override, 20, 300);
+  }
+  return clamp(toFiniteNumber(fallbackTempoBpm, 120), 20, 300);
 }
 
 function safeProgressHandler(options) {
@@ -295,29 +304,6 @@ function createNeuralNoteDiagnostics(config = {}, options = {}) {
     stallWarningMs,
     maxRuntimeMs
   };
-}
-
-function extendMidiTimelineToAudioDuration(midi, audioDurationSeconds, fallbackTempoBpm = 120) {
-  if (!midi || !midi.header || !Number.isFinite(audioDurationSeconds) || audioDurationSeconds < 0) return;
-
-  const safeBpm = clamp(toFiniteNumber(fallbackTempoBpm, 120), 20, 300);
-  const endTick = Math.max(0, Math.round(toFiniteNumber(midi.header.secondsToTicks(audioDurationSeconds), 0)));
-  const tempos = Array.isArray(midi.header.tempos) ? [...midi.header.tempos] : [];
-  const sameTickIndex = tempos.findIndex((entry) => Math.round(toFiniteNumber(entry?.ticks, 0)) === endTick);
-
-  if (sameTickIndex >= 0) {
-    tempos[sameTickIndex] = {
-      ...tempos[sameTickIndex],
-      ticks: endTick,
-      bpm: safeBpm
-    };
-  } else {
-    tempos.push({ ticks: endTick, bpm: safeBpm });
-  }
-
-  tempos.sort((left, right) => toFiniteNumber(left?.ticks, 0) - toFiniteNumber(right?.ticks, 0));
-  midi.header.tempos = tempos;
-  midi.header.update?.();
 }
 
 function downmixToMono(audioBuffer) {
@@ -883,7 +869,12 @@ export function createAudioToMidiConverter(config = {}) {
       }
 
       const midi = new Midi();
-      midi.header.setTempo(clamp(toFiniteNumber(BALANCED_PRESET.midiTempo, 120), 20, 300));
+      const midiTempoBpm = resolveMidiTempoBpm(options, BALANCED_PRESET.midiTempo);
+      applyTempoMetadataToMidi(midi, {
+        tempoBpm: midiTempoBpm,
+        tempoMap: options?.tempoMap,
+        audioDurationSeconds
+      });
       const track = midi.addTrack();
 
       for (const event of noteEvents) {
@@ -914,8 +905,6 @@ export function createAudioToMidiConverter(config = {}) {
           velocity
         });
       }
-
-      extendMidiTimelineToAudioDuration(midi, audioDurationSeconds, BALANCED_PRESET.midiTempo);
 
       reportProgress(options, 'Finalizing MIDI file...', 0.98);
       const midiBytes = midi.toArray();
