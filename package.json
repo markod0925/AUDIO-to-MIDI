@@ -1,0 +1,24 @@
+{
+  "name": "guitarhelio-audio-midi-converter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone audio-to-MIDI converters extracted from GuitarHelio (legacy + NeuralNote).",
+  "bin": {
+    "convert-audio-to-midi": "./bin/convert-audio-to-midi.mjs"
+  },
+  "scripts": {
+    "build:nn:cli": "node scripts/build-neuralnote-cli.mjs",
+    "convert:audio:midi": "node bin/convert-audio-to-midi.mjs",
+    "convert:audio:midi:ab": "node scripts/ab-compare-neuralnote.mjs",
+    "lint": "node --check src/index.mjs && node --check src/neuralnote.mjs && node --check bin/convert-audio-to-midi.mjs",
+    "test:smoke": "node scripts/smoke-test.mjs"
+  },
+  "dependencies": {
+    "@spotify/basic-pitch": "^1.0.1",
+    "@tensorflow/tfjs": "^4.22.0",
+    "@tensorflow/tfjs-node": "^4.22.0",
+    "@tonejs/midi": "^2.0.28",
+    "audio-decode": "^2.2.3"
+  }
+}
