@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { estimateTempoBpmFromAudioFile } from '../src/tempo-bpm.mjs';
+import { estimateTempoFromAudioFile } from '../src/tempo-bpm.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -196,6 +196,21 @@ function parsePort(rawValue) {
   return parsed;
 }
 
+function parseBooleanFlag(rawValue, flagName) {
+  const normalized = normalizeText(rawValue).toLowerCase();
+  if (normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on') return true;
+  if (normalized === '0' || normalized === 'false' || normalized === 'no' || normalized === 'off') return false;
+  throw new Error(`Invalid value for ${flagName}: ${rawValue}. Use true/false.`);
+}
+
+function resolveOnnxRuntimeSubdir() {
+  return process.platform === 'win32' ? 'windows-x64' : 'linux-x64';
+}
+
+function resolveTempoCliBaseName() {
+  return process.platform === 'win32' ? 'tempo_cnn_cli.exe' : 'tempo_cnn_cli';
+}
+
 function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i += 1) {
@@ -203,6 +218,41 @@ function parseArgs(argv) {
     const next = argv[i + 1];
     if (token === '--port' && next) {
       args.port = parsePort(next);
+      i += 1;
+      continue;
+    }
+    if (token === '--tempo-backend' && next) {
+      args.tempoBackend = normalizeText(next);
+      i += 1;
+      continue;
+    }
+    if (token === '--tempo-cli-bin' && next) {
+      args.tempoCliBin = normalizeText(next);
+      i += 1;
+      continue;
+    }
+    if (token === '--tempo-model-onnx' && next) {
+      args.tempoModelOnnx = normalizeText(next);
+      i += 1;
+      continue;
+    }
+    if (token === '--tempo-onnx-lib-dir' && next) {
+      args.tempoOnnxLibDir = normalizeText(next);
+      i += 1;
+      continue;
+    }
+    if (token === '--tempo-interpolate' && next) {
+      args.tempoInterpolate = parseBooleanFlag(next, '--tempo-interpolate');
+      i += 1;
+      continue;
+    }
+    if (token === '--tempo-local-map' && next) {
+      args.tempoLocalMap = parseBooleanFlag(next, '--tempo-local-map');
+      i += 1;
+      continue;
+    }
+    if (token === '--tempo-use-ffmpeg' && next) {
+      args.tempoUseFfmpeg = parseBooleanFlag(next, '--tempo-use-ffmpeg');
       i += 1;
       continue;
     }
@@ -216,7 +266,57 @@ function parseArgs(argv) {
 }
 
 function usage() {
-  return ['Usage: node scripts/run-audio-diagnostics-ui.mjs [--port <number>]'].join('\n');
+  return [
+    'Usage: node scripts/run-audio-diagnostics-ui.mjs [--port <number>]',
+    '  [--tempo-backend <onnx|cpp|legacy>]',
+    '  [--tempo-cli-bin <path>]',
+    '  [--tempo-model-onnx <path>]',
+    '  [--tempo-onnx-lib-dir <path>]',
+    '  [--tempo-interpolate <true|false>]',
+    '  [--tempo-local-map <true|false>]',
+    '  [--tempo-use-ffmpeg <true|false>]'
+  ].join('\n');
+}
+
+function resolveTempoConfig(args) {
+  const rawBackend = normalizeText(args.tempoBackend || process.env.TEMPO_CNN_BACKEND || 'cpp').toLowerCase();
+  const backend = rawBackend === 'cpp' ? 'onnx' : rawBackend || 'onnx';
+
+  const cliPath = normalizeText(args.tempoCliBin || process.env.TEMPO_CNN_CLI_BIN)
+    || path.join(PROJECT_ROOT, 'third_party', 'tempocnn_core', 'bin', resolveTempoCliBaseName());
+  const modelPath = normalizeText(args.tempoModelOnnx || process.env.TEMPO_CNN_MODEL_ONNX)
+    || path.join(PROJECT_ROOT, 'third_party', 'tempo_cnn', 'tempocnn', 'models', 'fcn.onnx');
+  const onnxLibDir = normalizeText(args.tempoOnnxLibDir || process.env.TEMPO_CNN_ONNX_LIB_DIR)
+    || path.join(PROJECT_ROOT, 'third_party', 'onnxruntime', resolveOnnxRuntimeSubdir(), 'lib');
+
+  return {
+    backend,
+    tempoCliBin: path.resolve(cliPath),
+    tempoModelOnnxPath: path.resolve(modelPath),
+    onnxLibDir: path.resolve(onnxLibDir),
+    interpolate: args.tempoInterpolate !== false,
+    localTempo: args.tempoLocalMap === true,
+    useFfmpeg: args.tempoUseFfmpeg !== false
+  };
+}
+
+function serializeTempoConfig(tempoConfig) {
+  return JSON.stringify({
+    backend: tempoConfig.backend,
+    tempoCliBin: tempoConfig.tempoCliBin,
+    tempoModelOnnxPath: tempoConfig.tempoModelOnnxPath,
+    onnxLibDir: tempoConfig.onnxLibDir,
+    interpolate: tempoConfig.interpolate,
+    localTempo: tempoConfig.localTempo,
+    useFfmpeg: tempoConfig.useFfmpeg
+  });
+}
+
+function toRelativeProjectPath(targetPath) {
+  const absolute = path.resolve(targetPath);
+  const relative = path.relative(PROJECT_ROOT, absolute);
+  if (!relative || relative.startsWith('..')) return absolute;
+  return relative.split(path.sep).join('/');
 }
 
 async function serveStaticFile(reqPath, res) {
@@ -266,6 +366,7 @@ async function main() {
   }
 
   const port = args.port || parsePort(process.env.UI_PORT || '4173');
+  const tempoConfig = resolveTempoConfig(args);
   const server = http.createServer(async (req, res) => {
     try {
       const method = String(req.method || 'GET').toUpperCase();
@@ -362,13 +463,30 @@ async function main() {
           return;
         }
 
-        const cacheKey = song.mp3Path;
-        let bpm = tempoCache.get(cacheKey);
-        if (!Number.isFinite(bpm)) {
-          bpm = await estimateTempoBpmFromAudioFile(song.mp3Path);
-          tempoCache.set(cacheKey, bpm);
+        const cacheKey = `${song.mp3Path}::${serializeTempoConfig(tempoConfig)}`;
+        let cached = tempoCache.get(cacheKey);
+        if (!cached || !Number.isFinite(cached.bpm)) {
+          const estimate = await estimateTempoFromAudioFile(song.mp3Path, tempoConfig);
+          cached = {
+            bpm: Number(estimate?.bpm),
+            tempoMapPoints: Array.isArray(estimate?.tempoMap) ? estimate.tempoMap.length : 0
+          };
+          tempoCache.set(cacheKey, cached);
         }
-        json(res, 200, { bpm });
+        json(res, 200, {
+          bpm: cached.bpm,
+          tempoMapPoints: cached.tempoMapPoints,
+          backend: tempoConfig.backend,
+          sourceLabel: tempoConfig.backend === 'legacy' ? 'Tempo-CNN Legacy (Python)' : 'Tempo-CNN C++ compilato (ONNX)',
+          runtime: {
+            cliBin: toRelativeProjectPath(tempoConfig.tempoCliBin),
+            modelOnnx: toRelativeProjectPath(tempoConfig.tempoModelOnnxPath),
+            onnxLibDir: toRelativeProjectPath(tempoConfig.onnxLibDir),
+            interpolate: tempoConfig.interpolate,
+            localTempo: tempoConfig.localTempo,
+            useFfmpeg: tempoConfig.useFfmpeg
+          }
+        });
         return;
       }
 
@@ -388,6 +506,11 @@ async function main() {
   server.listen(port, () => {
     process.stdout.write(`Audio diagnostics UI: http://localhost:${port}\n`);
     process.stdout.write('Expected inputs: audio/mp3 + audio/midi/{legacy,neuralnote,cli}\n');
+    process.stdout.write(
+      `Tempo runtime: ${tempoConfig.backend === 'legacy' ? 'legacy' : 'c++/onnx'} (${toRelativeProjectPath(
+        tempoConfig.tempoCliBin
+      )})\n`
+    );
   });
 }
 

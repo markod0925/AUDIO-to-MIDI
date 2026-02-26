@@ -330,6 +330,14 @@ function sanitizeCaseId(caseId) {
     .replace(/_+/g, '_');
 }
 
+function resolveCliBaseName(baseName) {
+  return process.platform === 'win32' ? `${baseName}.exe` : baseName;
+}
+
+function resolveOnnxRuntimeSubdir() {
+  return process.platform === 'win32' ? 'windows-x64' : 'linux-x64';
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.input) {
@@ -351,10 +359,12 @@ async function main() {
   const neuralnoteConverter = createNeuralNoteConverter({
     modelDir: args.modelDir ? path.resolve(args.modelDir) : path.resolve(process.cwd(), 'third_party/neuralnote_core/modeldata'),
     modelDirLabel: args.modelDir || 'third_party/neuralnote_core/modeldata',
-    cliBinaryPath: args.cliBin ? path.resolve(args.cliBin) : path.resolve(process.cwd(), 'third_party/neuralnote_core/bin/nn_transcriber_cli'),
+    cliBinaryPath: args.cliBin
+      ? path.resolve(args.cliBin)
+      : path.resolve(process.cwd(), 'third_party/neuralnote_core/bin', resolveCliBaseName('nn_transcriber_cli')),
     onnxLibDir: args.onnxLibDir
       ? path.resolve(args.onnxLibDir)
-      : path.resolve(process.cwd(), 'third_party/neuralnote_core/onnxruntime/linux-x64/lib')
+      : path.resolve(process.cwd(), 'third_party/onnxruntime', resolveOnnxRuntimeSubdir(), 'lib')
   });
 
   const sourceAudio = await fs.readFile(inputPath);

@@ -11,7 +11,15 @@ import { estimateTempoFromAudioFile, shutdownTempoBpmDaemon } from '../src/tempo
 const PROJECT_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const INPUT_DIR_CANDIDATES = ['Audio/mp3', 'audio/mp3'];
 const SUPPORTED_CLI_MODES = new Set(['legacy', 'neuralnote']);
-const DEFAULT_CLI_MODE = 'legacy';
+const DEFAULT_CLI_MODE = 'neuralnote';
+
+function resolveCliBaseName(baseName) {
+  return process.platform === 'win32' ? `${baseName}.exe` : baseName;
+}
+
+function resolveOnnxRuntimeSubdir() {
+  return process.platform === 'win32' ? 'windows-x64' : 'linux-x64';
+}
 
 function normalizeText(value) {
   return String(value || '').trim();
@@ -55,9 +63,12 @@ function parseArgs(argv) {
   const args = {
     cliMode: DEFAULT_CLI_MODE,
     tempoEstimation: true,
+    tempoBackend: 'onnx',
     tempoModel: 'fcn',
     tempoInterpolate: true,
-    tempoLocalMap: true
+    tempoLocalMap: true,
+    forceMidiDuration: true,
+    midiDurationToleranceSeconds: 0.01
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -94,6 +105,12 @@ function parseArgs(argv) {
       continue;
     }
 
+    if (token === '--tempo-backend' && next) {
+      args.tempoBackend = normalizeText(next) || 'onnx';
+      i += 1;
+      continue;
+    }
+
     if (token === '--tempo-model' && next) {
       args.tempoModel = normalizeText(next) || 'fcn';
       i += 1;
@@ -102,6 +119,24 @@ function parseArgs(argv) {
 
     if (token === '--tempo-python' && next) {
       args.tempoPython = normalizeText(next);
+      i += 1;
+      continue;
+    }
+
+    if (token === '--tempo-cli-bin' && next) {
+      args.tempoCliBin = normalizeText(next);
+      i += 1;
+      continue;
+    }
+
+    if (token === '--tempo-model-onnx' && next) {
+      args.tempoModelOnnx = normalizeText(next);
+      i += 1;
+      continue;
+    }
+
+    if (token === '--tempo-onnx-lib-dir' && next) {
+      args.tempoOnnxLibDir = normalizeText(next);
       i += 1;
       continue;
     }
@@ -120,6 +155,18 @@ function parseArgs(argv) {
 
     if (token === '--timings-json' && next) {
       args.timingsJson = normalizeText(next);
+      i += 1;
+      continue;
+    }
+
+    if (token === '--force-midi-duration' && next) {
+      args.forceMidiDuration = parseBooleanFlag(next, '--force-midi-duration');
+      i += 1;
+      continue;
+    }
+
+    if (token === '--midi-duration-tolerance-sec' && next) {
+      args.midiDurationToleranceSeconds = parseNumberFlag(next, '--midi-duration-tolerance-sec');
       i += 1;
       continue;
     }
@@ -147,10 +194,16 @@ function usage() {
     '  [--cli-mode <legacy|neuralnote>]',
     '  [--tempo-bpm <bpm>]',
     '  [--tempo-estimation <true|false>]',
+    '  [--tempo-backend <onnx|legacy>]',
     '  [--tempo-model <name>]',
     '  [--tempo-python <python-bin>]',
+    '  [--tempo-cli-bin <path>]',
+    '  [--tempo-model-onnx <path>]',
+    '  [--tempo-onnx-lib-dir <path>]',
     '  [--tempo-interpolate <true|false>]',
     '  [--tempo-local-map <true|false>]',
+    '  [--force-midi-duration <true|false>]',
+    '  [--midi-duration-tolerance-sec <sec>]',
     '  [--timings-json <path>]',
     '',
     'Default input dir search order:',
@@ -206,15 +259,53 @@ function toProjectRelative(filePath) {
   return path.relative(PROJECT_ROOT, filePath) || '.';
 }
 
-function runCliConversion({ inputPath, outputPath, cliMode, tempoBpm, tempoMapJsonPath }) {
+function runCliConversion({
+  inputPath,
+  outputPath,
+  cliMode,
+  tempoBpm,
+  tempoMapJsonPath,
+  tempoBackend,
+  tempoPython,
+  tempoCliBin,
+  tempoModelOnnx,
+  tempoOnnxLibDir,
+  tempoModel,
+  forceMidiDuration,
+  midiDurationToleranceSeconds
+}) {
   return new Promise((resolve, reject) => {
     const cliScriptPath = path.join(PROJECT_ROOT, 'bin', 'convert-audio-to-midi.mjs');
     const args = [cliScriptPath, '--input', inputPath, '--output', outputPath, '--mode', cliMode];
+    if (tempoBackend) {
+      args.push('--tempo-backend', tempoBackend);
+    }
+    if (tempoPython) {
+      args.push('--tempo-python', tempoPython);
+    }
+    if (tempoCliBin) {
+      args.push('--tempo-cli-bin', tempoCliBin);
+    }
+    if (tempoModelOnnx) {
+      args.push('--tempo-model-onnx', tempoModelOnnx);
+    }
+    if (tempoOnnxLibDir) {
+      args.push('--tempo-onnx-lib-dir', tempoOnnxLibDir);
+    }
+    if (tempoModel) {
+      args.push('--tempo-model', tempoModel);
+    }
     if (Number.isFinite(tempoBpm)) {
       args.push('--tempo-bpm', `${tempoBpm}`);
     }
     if (tempoMapJsonPath) {
       args.push('--tempo-map-json', tempoMapJsonPath, '--tempo-estimation', 'false');
+    }
+    if (typeof forceMidiDuration === 'boolean') {
+      args.push('--force-midi-duration', forceMidiDuration ? 'true' : 'false');
+    }
+    if (Number.isFinite(midiDurationToleranceSeconds)) {
+      args.push('--midi-duration-tolerance-sec', `${midiDurationToleranceSeconds}`);
     }
     const child = spawn(process.execPath, args, {
       cwd: PROJECT_ROOT,
@@ -257,6 +348,56 @@ function runCliConversion({ inputPath, outputPath, cliMode, tempoBpm, tempoMapJs
   });
 }
 
+async function decodeAudioDurationSecondsFromBuffer(buffer) {
+  const { default: decodeAudio } = await import('audio-decode');
+  const decoded = await decodeAudio(Buffer.from(buffer));
+  const sampleRate = Math.max(1, Number(decoded?.sampleRate) || 22050);
+  const channels = Array.isArray(decoded?._channelData)
+    ? decoded._channelData
+    : Array.isArray(decoded?.channelData)
+      ? decoded.channelData
+      : [];
+  const firstChannel = channels[0];
+  const frameCount = Math.max(0, Number(firstChannel?.length) || 0);
+  return frameCount / sampleRate;
+}
+
+async function normalizeMidiDurationBuffer(midiBuffer, targetDurationSeconds, options = {}) {
+  const toneMidiModule = await import('@tonejs/midi');
+  const toneMidiExports =
+    toneMidiModule?.default && typeof toneMidiModule.default === 'object' ? toneMidiModule.default : toneMidiModule;
+  const Midi = toneMidiExports?.Midi;
+  if (typeof Midi !== 'function') {
+    throw new Error('MIDI parser dependency is not available.');
+  }
+
+  const midi = new Midi(Buffer.from(midiBuffer));
+  const toleranceSeconds = Math.max(0, Number(options.toleranceSeconds) || 0.01);
+  const target = Math.max(0, Number(targetDurationSeconds) || 0);
+
+  let currentDuration = 0;
+  for (const track of midi.tracks) {
+    for (const note of track.notes) {
+      const start = Math.max(0, Number(note.time) || 0);
+      const duration = Math.max(0, Number(note.duration) || 0);
+      currentDuration = Math.max(currentDuration, start + duration);
+    }
+  }
+
+  if (target <= 0 || currentDuration <= 0 || Math.abs(currentDuration - target) <= toleranceSeconds) {
+    return Buffer.from(midiBuffer);
+  }
+
+  const scale = target / currentDuration;
+  for (const track of midi.tracks) {
+    for (const note of track.notes) {
+      note.time = Math.max(0, Number(note.time) || 0) * scale;
+      note.duration = Math.max(0.001, (Number(note.duration) || 0) * scale);
+    }
+  }
+  return Buffer.from(midi.toArray());
+}
+
 async function main() {
   const runStartMs = performance.now();
   const args = parseArgs(process.argv.slice(2));
@@ -296,6 +437,10 @@ async function main() {
     process.stdout.write(`CLI mode: ${args.cliMode}\n`);
     process.stdout.write(`MP3 files found: ${mp3Files.length}\n`);
     process.stdout.write(`Tempo estimation: ${args.tempoEstimation !== false ? 'enabled' : 'disabled'}\n`);
+    process.stdout.write(`Tempo backend: ${args.tempoBackend || process.env.TEMPO_CNN_BACKEND || 'onnx'}\n`);
+    process.stdout.write(
+      `MIDI duration sync: ${args.forceMidiDuration ? `enabled (tol=${args.midiDurationToleranceSeconds}s)` : 'disabled'}\n`
+    );
 
     const legacyConverter = createLegacyConverter({
       modelDir: path.join(PROJECT_ROOT, 'assets/models/basic-pitch'),
@@ -304,8 +449,8 @@ async function main() {
     const neuralnoteConverter = createNeuralNoteConverter({
       modelDir: path.join(PROJECT_ROOT, 'third_party/neuralnote_core/modeldata'),
       modelDirLabel: 'third_party/neuralnote_core/modeldata',
-      cliBinaryPath: path.join(PROJECT_ROOT, 'third_party/neuralnote_core/bin/nn_transcriber_cli'),
-      onnxLibDir: path.join(PROJECT_ROOT, 'third_party/neuralnote_core/onnxruntime/linux-x64/lib')
+      cliBinaryPath: path.join(PROJECT_ROOT, 'third_party/neuralnote_core/bin', resolveCliBaseName('nn_transcriber_cli')),
+      onnxLibDir: path.join(PROJECT_ROOT, 'third_party/onnxruntime', resolveOnnxRuntimeSubdir(), 'lib')
     });
 
     process.stdout.write('Checking converter assets...\n');
@@ -349,8 +494,12 @@ async function main() {
         const bpmStartedMs = performance.now();
         try {
           const tempoEstimate = await estimateTempoFromAudioFile(inputPath, {
+            backend: args.tempoBackend || process.env.TEMPO_CNN_BACKEND || 'onnx',
             model: args.tempoModel || 'fcn',
             pythonBin: args.tempoPython,
+            tempoCliBin: args.tempoCliBin,
+            tempoModelOnnxPath: args.tempoModelOnnx,
+            onnxLibDir: args.tempoOnnxLibDir,
             interpolate: args.tempoInterpolate !== false,
             localTempo: args.tempoLocalMap !== false
           });
@@ -387,6 +536,9 @@ async function main() {
       }
 
       const sourceBuffer = await fs.readFile(inputPath);
+      const sourceDurationSeconds = args.forceMidiDuration
+        ? await decodeAudioDurationSecondsFromBuffer(sourceBuffer)
+        : 0;
       const legacyOutputPath = path.join(outputDirs.legacy, `${baseName}.mid`);
       const neuralnoteOutputPath = path.join(outputDirs.neuralnote, `${baseName}.mid`);
       const cliOutputPath = path.join(outputDirs.cli, `${baseName}.mid`);
@@ -396,11 +548,16 @@ async function main() {
           method: 'legacy',
           outputPath: legacyOutputPath,
           run: async () => {
-            const midiBuffer = await legacyConverter.convertAudioBufferToMidiBuffer(sourceBuffer, ext, {
+            const rawMidiBuffer = await legacyConverter.convertAudioBufferToMidiBuffer(sourceBuffer, ext, {
               conversionPreset: 'balanced',
               ...(Number.isFinite(tempoBpm) ? { tempoBpm } : {}),
               ...(tempoMap.length > 0 ? { tempoMap } : {})
             });
+            const midiBuffer = args.forceMidiDuration
+              ? await normalizeMidiDurationBuffer(rawMidiBuffer, sourceDurationSeconds, {
+                toleranceSeconds: args.midiDurationToleranceSeconds
+              })
+              : rawMidiBuffer;
             await fs.writeFile(legacyOutputPath, midiBuffer);
           }
         },
@@ -408,11 +565,16 @@ async function main() {
           method: 'neuralnote',
           outputPath: neuralnoteOutputPath,
           run: async () => {
-            const midiBuffer = await neuralnoteConverter.convertAudioBufferToMidiBuffer(sourceBuffer, ext, {
+            const rawMidiBuffer = await neuralnoteConverter.convertAudioBufferToMidiBuffer(sourceBuffer, ext, {
               conversionPreset: 'balanced',
               ...(Number.isFinite(tempoBpm) ? { tempoBpm } : {}),
               ...(tempoMap.length > 0 ? { tempoMap } : {})
             });
+            const midiBuffer = args.forceMidiDuration
+              ? await normalizeMidiDurationBuffer(rawMidiBuffer, sourceDurationSeconds, {
+                toleranceSeconds: args.midiDurationToleranceSeconds
+              })
+              : rawMidiBuffer;
             await fs.writeFile(neuralnoteOutputPath, midiBuffer);
           }
         },
@@ -425,7 +587,15 @@ async function main() {
               outputPath: cliOutputPath,
               cliMode: args.cliMode,
               tempoBpm,
-              tempoMapJsonPath
+              tempoMapJsonPath,
+              tempoBackend: args.tempoBackend || process.env.TEMPO_CNN_BACKEND || 'onnx',
+              tempoPython: args.tempoPython,
+              tempoCliBin: args.tempoCliBin,
+              tempoModelOnnx: args.tempoModelOnnx,
+              tempoOnnxLibDir: args.tempoOnnxLibDir,
+              tempoModel: args.tempoModel || 'fcn',
+              forceMidiDuration: args.forceMidiDuration,
+              midiDurationToleranceSeconds: args.midiDurationToleranceSeconds
             });
           }
         }

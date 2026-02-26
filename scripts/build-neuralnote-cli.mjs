@@ -7,7 +7,8 @@ import process from 'node:process';
 const PROJECT_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const CORE_ROOT = path.join(PROJECT_ROOT, 'third_party', 'neuralnote_core');
 const BUILD_DIR = path.join(CORE_ROOT, 'build');
-const BINARY_PATH = path.join(CORE_ROOT, 'bin', 'nn_transcriber_cli');
+const CLI_BASENAME = process.platform === 'win32' ? 'nn_transcriber_cli.exe' : 'nn_transcriber_cli';
+const BINARY_PATH = path.join(CORE_ROOT, 'bin', CLI_BASENAME);
 
 function run(command, args, cwd = PROJECT_ROOT) {
   const result = spawnSync(command, args, {

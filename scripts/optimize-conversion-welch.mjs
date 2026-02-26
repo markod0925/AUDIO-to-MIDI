@@ -6,7 +6,7 @@ import process from 'node:process';
 import { performance } from 'node:perf_hooks';
 import { compareAudioFilesWelch } from '../src/audio-welch-compare.mjs';
 import { createAudioToMidiConverter as createNeuralNoteConverter } from '../src/neuralnote.mjs';
-import { estimateTempoFromAudioFile, shutdownTempoBpmDaemon } from '../src/tempo-bpm.mjs';
+import { estimateTempoFromAudioFile, shutdownTempoBpmDaemon } from '../src/tempo-bpm-onnx.mjs';
 import {
   preferGlobalTempoBpmWhenConsistent,
   quantizeTempoEstimate as quantizeTempoEstimateBpm
@@ -15,6 +15,33 @@ import {
 const PROJECT_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const INPUT_DIR_CANDIDATES = ['Audio/mp3', 'audio/mp3', 'audio/ogg', 'Audio/ogg'];
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.ogg', '.wav']);
+
+function resolveCliFileName(baseName) {
+  return process.platform === 'win32' ? `${baseName}.exe` : baseName;
+}
+
+function resolveOnnxRuntimeSubdir() {
+  return process.platform === 'win32' ? 'windows-x64' : 'linux-x64';
+}
+
+const DEFAULT_TEMPO_CLI_BIN = path.join(PROJECT_ROOT, 'third_party', 'tempocnn_core', 'bin', resolveCliFileName('tempo_cnn_cli'));
+const DEFAULT_TEMPO_MODEL_ONNX = path.join(PROJECT_ROOT, 'third_party', 'tempo_cnn', 'tempocnn', 'models', 'fcn.onnx');
+const DEFAULT_TEMPO_ONNX_LIB_DIR = path.join(
+  PROJECT_ROOT,
+  'third_party',
+  'onnxruntime',
+  resolveOnnxRuntimeSubdir(),
+  'lib'
+);
+const DEFAULT_NEURALNOTE_MODEL_DIR = path.join(PROJECT_ROOT, 'third_party', 'neuralnote_core', 'modeldata');
+const DEFAULT_NEURALNOTE_CLI_BIN = path.join(
+  PROJECT_ROOT,
+  'third_party',
+  'neuralnote_core',
+  'bin',
+  resolveCliFileName('nn_transcriber_cli')
+);
+const DEFAULT_NEURALNOTE_ONNX_LIB_DIR = DEFAULT_TEMPO_ONNX_LIB_DIR;
 
 const DEFAULTS = {
   iterations: 24,
@@ -27,7 +54,6 @@ const DEFAULTS = {
   welchMinHz: 1,
   welchMaxHz: 3000,
   durationToleranceSeconds: 0.15,
-  tempoModel: 'fcn',
   tempoQuantStepBpm: 10,
   tempoMinBpm: 40,
   tempoMaxBpm: 200,
@@ -39,7 +65,13 @@ const DEFAULTS = {
   syncHarmonicCount: 8,
   syncMaxLagSeconds: 2.5,
   midiToWavPython: 'python3',
-  tempoPython: process.env.TEMPO_CNN_PYTHON || 'python3'
+  tempoBackend: 'onnx',
+  tempoCliBin: DEFAULT_TEMPO_CLI_BIN,
+  tempoModelOnnx: DEFAULT_TEMPO_MODEL_ONNX,
+  tempoOnnxLibDir: DEFAULT_TEMPO_ONNX_LIB_DIR,
+  neuralnoteModelDir: DEFAULT_NEURALNOTE_MODEL_DIR,
+  neuralnoteCliBin: DEFAULT_NEURALNOTE_CLI_BIN,
+  neuralnoteOnnxLibDir: DEFAULT_NEURALNOTE_ONNX_LIB_DIR
 };
 
 const BASE_PRESET = {
@@ -118,8 +150,15 @@ function usage() {
     '  --seed <int>                      RNG seed for reproducible candidate generation.',
     '  --midi-to-wav-python <python>     Python executable for scripts/midi_to_wav.py.',
     '  --midi-to-wav-script <path>       Custom MIDI->WAV script path.',
-    '  --tempo-python <python>           Python executable for tempo-cnn.',
-    '  --tempo-model <name>              tempo-cnn model (default: fcn).',
+    '  --tempo-cli-bin <path>            Tempo C++ ONNX CLI path (default: third_party/tempocnn_core/bin/tempo_cnn_cli).',
+    '  --tempo-model-onnx <path>         Tempo ONNX model path (default: third_party/tempo_cnn/tempocnn/models/fcn.onnx).',
+    '  --tempo-onnx-lib-dir <path>       ONNX Runtime library dir for Tempo-CNN C++.',
+    '  --neuralnote-cli-bin <path>       NeuralNote C++ CLI binary path.',
+    '  --neuralnote-model-dir <path>     NeuralNote model directory.',
+    '  --neuralnote-onnx-lib-dir <path>  ONNX Runtime library dir for NeuralNote C++.',
+    '  --tempo-backend <onnx|cpp>        Deprecated alias; only onnx/cpp is accepted.',
+    '  --tempo-python <python>           Deprecated and ignored (Python backend removed in this workflow).',
+    '  --tempo-model <name>              Deprecated and ignored (use --tempo-model-onnx).',
     '  --tempo-quant-step <bpm>          BPM quantization step (default: 10).',
     '  --tempo-min-bpm <bpm>             Minimum quantized BPM (default: 40).',
     '  --tempo-max-bpm <bpm>             Maximum quantized BPM (default: 200).',
@@ -174,8 +213,29 @@ function parseArgs(argv) {
     } else if (token === '--midi-to-wav-script' && next) {
       args.midiToWavScript = String(next);
       i += 1;
+    } else if (token === '--tempo-backend' && next) {
+      args.tempoBackend = String(next);
+      i += 1;
     } else if (token === '--tempo-python' && next) {
       args.tempoPython = String(next);
+      i += 1;
+    } else if (token === '--tempo-cli-bin' && next) {
+      args.tempoCliBin = String(next);
+      i += 1;
+    } else if (token === '--tempo-model-onnx' && next) {
+      args.tempoModelOnnx = String(next);
+      i += 1;
+    } else if (token === '--tempo-onnx-lib-dir' && next) {
+      args.tempoOnnxLibDir = String(next);
+      i += 1;
+    } else if (token === '--neuralnote-cli-bin' && next) {
+      args.neuralnoteCliBin = String(next);
+      i += 1;
+    } else if (token === '--neuralnote-model-dir' && next) {
+      args.neuralnoteModelDir = String(next);
+      i += 1;
+    } else if (token === '--neuralnote-onnx-lib-dir' && next) {
+      args.neuralnoteOnnxLibDir = String(next);
       i += 1;
     } else if (token === '--tempo-model' && next) {
       args.tempoModel = String(next);
@@ -275,6 +335,10 @@ function validateArgs(args) {
   }
   if (args.syncMaxLagSeconds < 0) {
     throw new Error('--sync-max-lag-sec must be >= 0.');
+  }
+  const backend = normalizeText(args.tempoBackend).toLowerCase();
+  if (backend && backend !== 'onnx' && backend !== 'cpp') {
+    throw new Error('This workflow supports only ONNX/C++ tempo estimation. Use --tempo-backend onnx.');
   }
 }
 
@@ -442,18 +506,6 @@ function randomIntBetween(rng, min, max) {
   return Math.floor(randomBetween(rng, min, max + 1));
 }
 
-function buildRandomPreset(rng) {
-  return {
-    noteSensitivity: round(clamp(randomBetween(rng, 0.5, 0.9), 0, 1), 3),
-    splitSensitivity: round(clamp(randomBetween(rng, 0.5, 0.88), 0, 1), 3),
-    minNoteDurationMs: randomIntBetween(rng, 8, 60),
-    melodiaTrick: rng() >= 0.65,
-    minPitchHz: randomIntBetween(rng, 1, 80),
-    maxPitchHz: 3000,
-    energyTolerance: randomIntBetween(rng, 6, 18)
-  };
-}
-
 function buildPresetKey(preset) {
   return JSON.stringify({
     noteSensitivity: round(preset.noteSensitivity, 3),
@@ -466,32 +518,151 @@ function buildPresetKey(preset) {
   });
 }
 
-function buildCandidatePresets(iterations, seed) {
-  const rng = mulberry32(seed);
-  const presets = [];
-  const seen = new Set();
+function normalizePreset(preset = {}) {
+  return {
+    noteSensitivity: round(clamp(toFiniteNumber(preset.noteSensitivity, BASE_PRESET.noteSensitivity), 0, 1), 3),
+    splitSensitivity: round(clamp(toFiniteNumber(preset.splitSensitivity, BASE_PRESET.splitSensitivity), 0, 1), 3),
+    minNoteDurationMs: Math.round(clamp(toFiniteNumber(preset.minNoteDurationMs, BASE_PRESET.minNoteDurationMs), 8, 120)),
+    melodiaTrick: Boolean(preset.melodiaTrick),
+    minPitchHz: Math.round(clamp(toFiniteNumber(preset.minPitchHz, BASE_PRESET.minPitchHz), 1, 3000)),
+    maxPitchHz: 3000,
+    energyTolerance: Math.round(clamp(toFiniteNumber(preset.energyTolerance, BASE_PRESET.energyTolerance), 1, 32))
+  };
+}
 
-  const pushPreset = (preset) => {
-    const key = buildPresetKey(preset);
+function buildRandomPreset(rng) {
+  return normalizePreset({
+    noteSensitivity: randomBetween(rng, 0.5, 0.9),
+    splitSensitivity: randomBetween(rng, 0.5, 0.88),
+    minNoteDurationMs: randomIntBetween(rng, 8, 60),
+    melodiaTrick: rng() >= 0.65,
+    minPitchHz: randomIntBetween(rng, 1, 80),
+    maxPitchHz: 3000,
+    energyTolerance: randomIntBetween(rng, 6, 18)
+  });
+}
+
+function mutatePresetAround(rng, sourcePreset, intensity = 1) {
+  const safeIntensity = clamp(toFiniteNumber(intensity, 1), 0.05, 2);
+  const preset = normalizePreset(sourcePreset);
+  const durationDelta = Math.max(3, Math.round(20 * safeIntensity));
+  const pitchDelta = Math.max(5, Math.round(30 * safeIntensity));
+  const energyDelta = Math.max(1, Math.round(6 * safeIntensity));
+  const sensitivityDelta = 0.18 * safeIntensity;
+
+  return normalizePreset({
+    noteSensitivity: preset.noteSensitivity + randomBetween(rng, -sensitivityDelta, sensitivityDelta),
+    splitSensitivity: preset.splitSensitivity + randomBetween(rng, -sensitivityDelta, sensitivityDelta),
+    minNoteDurationMs: preset.minNoteDurationMs + randomIntBetween(rng, -durationDelta, durationDelta),
+    melodiaTrick: rng() < 0.18 * safeIntensity ? !preset.melodiaTrick : preset.melodiaTrick,
+    minPitchHz: preset.minPitchHz + randomIntBetween(rng, -pitchDelta, pitchDelta),
+    maxPitchHz: 3000,
+    energyTolerance: preset.energyTolerance + randomIntBetween(rng, -energyDelta, energyDelta)
+  });
+}
+
+function buildOptimizationPlan(iterations) {
+  const totalIterations = Math.max(1, Math.round(toFiniteNumber(iterations, DEFAULTS.iterations)));
+  const coarseIterations =
+    totalIterations <= 4 ? totalIterations : Math.max(4, Math.round(totalIterations * 0.65));
+  const refineIterations = Math.max(0, totalIterations - coarseIterations);
+  const refineSeedCount =
+    refineIterations > 0
+      ? Math.max(1, Math.min(coarseIterations, Math.round(Math.max(2, Math.min(8, coarseIterations * 0.25)))))
+      : 0;
+  return {
+    totalIterations,
+    coarseIterations,
+    refineIterations,
+    refineSeedCount
+  };
+}
+
+function createCandidateSampler(seed) {
+  const rng = mulberry32(seed);
+  const seen = new Set();
+  let nextId = 0;
+
+  const pushPreset = (preset, phase) => {
+    const normalizedPreset = normalizePreset(preset);
+    const key = buildPresetKey(normalizedPreset);
     if (seen.has(key)) return false;
     seen.add(key);
-    presets.push({
-      id: presets.length,
+    return {
+      id: nextId++,
       key,
-      preset
-    });
-    return true;
+      phase,
+      preset: normalizedPreset
+    };
   };
 
-  pushPreset({ ...BASE_PRESET });
-  pushPreset({ ...BASE_PRESET, melodiaTrick: true });
-  pushPreset({ ...BASE_PRESET, minNoteDurationMs: 16, energyTolerance: 9 });
+  const pushRandomPreset = (phase) => {
+    for (let attempt = 0; attempt < 256; attempt += 1) {
+      const candidate = pushPreset(buildRandomPreset(rng), phase);
+      if (candidate) return candidate;
+    }
+    return null;
+  };
 
-  while (presets.length < iterations) {
-    pushPreset(buildRandomPreset(rng));
+  const pushMutatedPreset = (basePreset, phase, intensity = 1) => {
+    for (let attempt = 0; attempt < 256; attempt += 1) {
+      const mutated = mutatePresetAround(rng, basePreset, intensity);
+      const candidate = pushPreset(mutated, phase);
+      if (candidate) return candidate;
+    }
+    return null;
+  };
+
+  return {
+    pushPreset,
+    pushRandomPreset,
+    pushMutatedPreset
+  };
+}
+
+function buildCoarseCandidates(plan, sampler) {
+  const candidates = [];
+  const push = (preset) => {
+    const candidate = sampler.pushPreset(preset, 'coarse');
+    if (candidate) candidates.push(candidate);
+  };
+
+  push({ ...BASE_PRESET });
+  push({ ...BASE_PRESET, melodiaTrick: true });
+  push({ ...BASE_PRESET, minNoteDurationMs: 16, energyTolerance: 9 });
+
+  while (candidates.length < plan.coarseIterations) {
+    const candidate = sampler.pushRandomPreset('coarse');
+    if (!candidate) break;
+    candidates.push(candidate);
   }
 
-  return presets.slice(0, iterations);
+  return candidates.slice(0, plan.coarseIterations);
+}
+
+function buildRefineCandidates(plan, sampler, rankedResults = []) {
+  if (plan.refineIterations <= 0) return [];
+
+  const candidates = [];
+  const seedPresets = rankedResults.slice(0, plan.refineSeedCount).map((entry) => entry.preset);
+  const fallbackPreset = seedPresets[0] || BASE_PRESET;
+
+  let loop = 0;
+  while (candidates.length < plan.refineIterations && loop < plan.refineIterations * 128) {
+    const basePreset = seedPresets[loop % Math.max(1, seedPresets.length)] || fallbackPreset;
+    const intensity = loop % 3 === 0 ? 0.85 : loop % 3 === 1 ? 0.55 : 0.35;
+    const candidate = sampler.pushMutatedPreset(basePreset, 'refine', intensity);
+    if (candidate) candidates.push(candidate);
+    loop += 1;
+  }
+
+  while (candidates.length < plan.refineIterations) {
+    const candidate = sampler.pushRandomPreset('refine');
+    if (!candidate) break;
+    candidates.push(candidate);
+  }
+
+  return candidates.slice(0, plan.refineIterations);
 }
 
 function runCommand(command, args, options = {}) {
@@ -576,8 +747,9 @@ async function ensureFileExists(filePath, label) {
 
 async function estimateAndQuantizeTempoMap(inputPath, args) {
   const rawEstimate = await estimateTempoFromAudioFile(inputPath, {
-    model: args.tempoModel,
-    pythonBin: args.tempoPython,
+    tempoCliBin: path.resolve(args.tempoCliBin),
+    tempoModelOnnxPath: path.resolve(args.tempoModelOnnx),
+    onnxLibDir: path.resolve(args.tempoOnnxLibDir),
     interpolate: true,
     localTempo: true
   });
@@ -782,6 +954,7 @@ async function evaluateCandidate(candidate, trackContexts, converter, runDir, ar
   return {
     id: candidate.id,
     key: candidate.key,
+    phase: candidate.phase || 'coarse',
     preset: candidate.preset,
     elapsedSeconds: round((performance.now() - startedAt) / 1000, 3),
     aggregate: {
@@ -816,6 +989,63 @@ function buildBestPresetCliArgs(preset) {
   ].join(' ');
 }
 
+function emitDeprecationWarnings(args) {
+  if (normalizeText(args.tempoPython)) {
+    process.stdout.write('[warn] --tempo-python is ignored in this ONNX-only workflow.\n');
+  }
+  if (normalizeText(args.tempoModel)) {
+    process.stdout.write('[warn] --tempo-model is ignored; use --tempo-model-onnx.\n');
+  }
+}
+
+function resolveRuntimePaths(args) {
+  return {
+    tempoCliBin: path.resolve(normalizeText(args.tempoCliBin) || DEFAULT_TEMPO_CLI_BIN),
+    tempoModelOnnx: path.resolve(normalizeText(args.tempoModelOnnx) || DEFAULT_TEMPO_MODEL_ONNX),
+    tempoOnnxLibDir: path.resolve(normalizeText(args.tempoOnnxLibDir) || DEFAULT_TEMPO_ONNX_LIB_DIR),
+    neuralnoteModelDir: path.resolve(normalizeText(args.neuralnoteModelDir) || DEFAULT_NEURALNOTE_MODEL_DIR),
+    neuralnoteCliBin: path.resolve(normalizeText(args.neuralnoteCliBin) || DEFAULT_NEURALNOTE_CLI_BIN),
+    neuralnoteOnnxLibDir: path.resolve(normalizeText(args.neuralnoteOnnxLibDir) || DEFAULT_NEURALNOTE_ONNX_LIB_DIR)
+  };
+}
+
+async function evaluateCandidateBatch({
+  label,
+  candidates,
+  offset,
+  total,
+  trackContexts,
+  converter,
+  runDir,
+  args,
+  sf2Path,
+  midiToWavScriptPath
+}) {
+  const results = [];
+  for (let index = 0; index < candidates.length; index += 1) {
+    const candidate = candidates[index];
+    process.stdout.write(
+      `\n[${label} ${index + 1}/${candidates.length}] global ${offset + index + 1}/${total} ${candidate.key}\n`
+    );
+    const result = await evaluateCandidate(
+      candidate,
+      trackContexts,
+      converter,
+      runDir,
+      args,
+      sf2Path,
+      midiToWavScriptPath
+    );
+    results.push(result);
+    process.stdout.write(
+      `  phase=${result.phase} objective=${result.aggregate.objective} rmse_db=${result.aggregate.rmseDb} `
+        + `cosine=${result.aggregate.cosineSimilarity} duration_mismatch=${result.aggregate.durationMismatchSeconds}s `
+        + `failures=${result.aggregate.failures}\n`
+    );
+  }
+  return results;
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
@@ -823,6 +1053,15 @@ async function main() {
     return;
   }
   validateArgs(args);
+  emitDeprecationWarnings(args);
+
+  const runtimePaths = resolveRuntimePaths(args);
+  args.tempoCliBin = runtimePaths.tempoCliBin;
+  args.tempoModelOnnx = runtimePaths.tempoModelOnnx;
+  args.tempoOnnxLibDir = runtimePaths.tempoOnnxLibDir;
+  args.neuralnoteModelDir = runtimePaths.neuralnoteModelDir;
+  args.neuralnoteCliBin = runtimePaths.neuralnoteCliBin;
+  args.neuralnoteOnnxLibDir = runtimePaths.neuralnoteOnnxLibDir;
 
   const inputDir = await findInputDirectory(args.inputDir);
   const inputFiles = await collectAudioFiles(inputDir, args.maxFiles);
@@ -839,15 +1078,24 @@ async function main() {
   const midiToWavScriptPath = args.midiToWavScript
     ? path.resolve(args.midiToWavScript)
     : path.resolve(PROJECT_ROOT, 'scripts/midi_to_wav.py');
+  const optimizationPlan = buildOptimizationPlan(args.iterations);
 
   await ensureFileExists(sf2Path, 'SoundFont');
   await ensureFileExists(midiToWavScriptPath, 'MIDI->WAV script');
+  await ensureFileExists(runtimePaths.tempoCliBin, 'Tempo-CNN C++ CLI');
+  await ensureFileExists(runtimePaths.tempoModelOnnx, 'Tempo-CNN ONNX model');
+  await ensureFileExists(runtimePaths.tempoOnnxLibDir, 'Tempo-CNN ONNX runtime directory');
+  await ensureFileExists(runtimePaths.neuralnoteCliBin, 'NeuralNote C++ CLI');
+  await ensureFileExists(runtimePaths.neuralnoteModelDir, 'NeuralNote model directory');
+  await ensureFileExists(runtimePaths.neuralnoteOnnxLibDir, 'NeuralNote ONNX runtime directory');
   await fs.mkdir(runDir, { recursive: true });
   await fs.mkdir(path.join(runDir, 'candidates'), { recursive: true });
 
   process.stdout.write(`Input directory: ${inputDir}\n`);
   process.stdout.write(`Tracks: ${inputFiles.length}\n`);
   process.stdout.write(`Run directory: ${runDir}\n`);
+  process.stdout.write(`Tempo estimator: ONNX/C++ (${toProjectRelative(runtimePaths.tempoCliBin)})\n`);
+  process.stdout.write(`MIDI converter: NeuralNote ONNX/C++ (${toProjectRelative(runtimePaths.neuralnoteCliBin)})\n`);
   process.stdout.write(
     `Tempo quantization: step=${args.tempoQuantStepBpm} min=${args.tempoMinBpm} max=${args.tempoMaxBpm} decimals=${args.tempoDecimals}\n`
   );
@@ -860,57 +1108,103 @@ async function main() {
   process.stdout.write(
     `Welch range: ${args.welchMinHz}-${args.welchMaxHz} Hz (duration tolerance ${args.durationToleranceSeconds}s)\n`
   );
+  process.stdout.write(
+    `Optimization plan: coarse=${optimizationPlan.coarseIterations}, refine=${optimizationPlan.refineIterations}, refineSeeds=${optimizationPlan.refineSeedCount}\n`
+  );
 
   const converter = createNeuralNoteConverter({
-    modelDir: path.join(PROJECT_ROOT, 'third_party/neuralnote_core/modeldata'),
-    modelDirLabel: 'third_party/neuralnote_core/modeldata',
-    cliBinaryPath: path.join(PROJECT_ROOT, 'third_party/neuralnote_core/bin/nn_transcriber_cli'),
-    onnxLibDir: path.join(PROJECT_ROOT, 'third_party/neuralnote_core/onnxruntime/linux-x64/lib')
+    modelDir: runtimePaths.neuralnoteModelDir,
+    modelDirLabel: toProjectRelative(runtimePaths.neuralnoteModelDir),
+    cliBinaryPath: runtimePaths.neuralnoteCliBin,
+    onnxLibDir: runtimePaths.neuralnoteOnnxLibDir
   });
   await converter.assertModelReady();
 
   const trackContexts = await loadTrackContexts(inputFiles, args);
-  const candidates = buildCandidatePresets(args.iterations, args.seed);
-  process.stdout.write(`Candidates: ${candidates.length}\n`);
+  const sampler = createCandidateSampler(args.seed);
+  const coarseCandidates = buildCoarseCandidates(optimizationPlan, sampler);
+  process.stdout.write(`Coarse candidates: ${coarseCandidates.length}\n`);
+  const coarseResults = await evaluateCandidateBatch({
+    label: 'coarse',
+    candidates: coarseCandidates,
+    offset: 0,
+    total: Math.max(1, optimizationPlan.totalIterations),
+    trackContexts,
+    converter,
+    runDir,
+    args,
+    sf2Path,
+    midiToWavScriptPath
+  });
 
-  const candidateResults = [];
-  for (let index = 0; index < candidates.length; index += 1) {
-    const candidate = candidates[index];
-    process.stdout.write(
-      `\n[candidate ${index + 1}/${candidates.length}] ${candidate.key}\n`
-    );
-    const result = await evaluateCandidate(
-      candidate,
-      trackContexts,
-      converter,
-      runDir,
-      args,
-      sf2Path,
-      midiToWavScriptPath
-    );
-    candidateResults.push(result);
-    process.stdout.write(
-      `  objective=${result.aggregate.objective} rmse_db=${result.aggregate.rmseDb} `
-        + `cosine=${result.aggregate.cosineSimilarity} duration_mismatch=${result.aggregate.durationMismatchSeconds}s `
-        + `failures=${result.aggregate.failures}\n`
-    );
+  const rankedCoarse = [...coarseResults].sort((left, right) => left.aggregate.objective - right.aggregate.objective);
+  const refineCandidates = buildRefineCandidates(optimizationPlan, sampler, rankedCoarse);
+  process.stdout.write(`Refine candidates: ${refineCandidates.length}\n`);
+  const refineResults = await evaluateCandidateBatch({
+    label: 'refine',
+    candidates: refineCandidates,
+    offset: coarseResults.length,
+    total: Math.max(1, coarseResults.length + refineCandidates.length),
+    trackContexts,
+    converter,
+    runDir,
+    args,
+    sf2Path,
+    midiToWavScriptPath
+  });
+
+  const candidateResults = [...coarseResults, ...refineResults];
+  if (candidateResults.length === 0) {
+    throw new Error('No candidate was evaluated. Check iterations and candidate constraints.');
   }
 
   const sorted = [...candidateResults].sort((left, right) => left.aggregate.objective - right.aggregate.objective);
   const best = sorted[0];
+  const phaseStats = candidateResults.reduce((acc, entry) => {
+    const phase = String(entry.phase || 'coarse');
+    if (!acc[phase]) {
+      acc[phase] = {
+        count: 0,
+        bestObjective: Number.POSITIVE_INFINITY
+      };
+    }
+    acc[phase].count += 1;
+    acc[phase].bestObjective = Math.min(acc[phase].bestObjective, toFiniteNumber(entry.aggregate?.objective, 1e9));
+    return acc;
+  }, {});
 
   const summary = {
     generatedAt: new Date().toISOString(),
     projectRoot: PROJECT_ROOT,
     inputDir,
     trackCount: trackContexts.length,
+    optimizationPlan: {
+      ...optimizationPlan,
+      executed: candidateResults.length,
+      phaseStats: Object.fromEntries(
+        Object.entries(phaseStats).map(([phase, stats]) => [
+          phase,
+          {
+            count: stats.count,
+            bestObjective: round(stats.bestObjective, 6)
+          }
+        ])
+      )
+    },
     args: {
       iterations: args.iterations,
       seed: args.seed,
       sf2Path,
-      tempoModel: args.tempoModel,
       forceMidiDuration: args.forceMidiDuration,
       midiDurationToleranceSeconds: args.midiDurationToleranceSeconds,
+      runtime: {
+        tempoCliBin: runtimePaths.tempoCliBin,
+        tempoModelOnnx: runtimePaths.tempoModelOnnx,
+        tempoOnnxLibDir: runtimePaths.tempoOnnxLibDir,
+        neuralnoteCliBin: runtimePaths.neuralnoteCliBin,
+        neuralnoteModelDir: runtimePaths.neuralnoteModelDir,
+        neuralnoteOnnxLibDir: runtimePaths.neuralnoteOnnxLibDir
+      },
       tempoQuantization: {
         stepBpm: args.tempoQuantStepBpm,
         minBpm: args.tempoMinBpm,
@@ -948,6 +1242,7 @@ async function main() {
     })),
     best: {
       id: best.id,
+      phase: best.phase,
       preset: best.preset,
       aggregate: best.aggregate,
       cliArgs: buildBestPresetCliArgs(best.preset)

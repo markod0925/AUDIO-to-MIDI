@@ -15,7 +15,12 @@ Features::Features(const std::string& modelPath)
     mSessionOptions.SetInterOpNumThreads(1);
     mSessionOptions.SetIntraOpNumThreads(1);
 
+#if defined(_WIN32)
+    const std::wstring wideModelPath(modelPath.begin(), modelPath.end());
+    mSession = Ort::Session(mEnv, wideModelPath.c_str(), mSessionOptions);
+#else
     mSession = Ort::Session(mEnv, modelPath.c_str(), mSessionOptions);
+#endif
 }
 
 const float* Features::computeFeatures(float* inAudio, size_t inNumSamples, size_t& outNumFrames)

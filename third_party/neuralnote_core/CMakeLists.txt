@@ -13,6 +13,7 @@ endif()
 option(NEURALNOTE_BUILD_CLI "Build nn_transcriber_cli" ON)
 
 set(NEURALNOTE_CORE_ROOT ${CMAKE_CURRENT_LIST_DIR})
+set(ONNXRUNTIME_ROOT ${NEURALNOTE_CORE_ROOT}/../onnxruntime)
 
 set(NEURALNOTE_CORE_SOURCES
     src/NNFeatures.cpp
@@ -41,14 +42,21 @@ target_compile_definitions(neuralnote_core
 add_library(onnxruntime SHARED IMPORTED GLOBAL)
 
 if(ANDROID)
-    set(ONNXRUNTIME_INCLUDE_DIR ${NEURALNOTE_CORE_ROOT}/onnxruntime/android-arm64-v8a/include)
-    set(ONNXRUNTIME_LIB ${NEURALNOTE_CORE_ROOT}/onnxruntime/android-arm64-v8a/lib/libonnxruntime.so)
+    set(ONNXRUNTIME_INCLUDE_DIR ${ONNXRUNTIME_ROOT}/android-arm64-v8a/include)
+    set(ONNXRUNTIME_LIB ${ONNXRUNTIME_ROOT}/android-arm64-v8a/lib/libonnxruntime.so)
+elseif(WIN32)
+    set(ONNXRUNTIME_INCLUDE_DIR ${ONNXRUNTIME_ROOT}/windows-x64/include)
+    set(ONNXRUNTIME_LIB ${ONNXRUNTIME_ROOT}/windows-x64/lib/onnxruntime.dll)
+    set(ONNXRUNTIME_IMPLIB ${ONNXRUNTIME_ROOT}/windows-x64/lib/onnxruntime.lib)
 else()
-    set(ONNXRUNTIME_INCLUDE_DIR ${NEURALNOTE_CORE_ROOT}/onnxruntime/linux-x64/include)
-    set(ONNXRUNTIME_LIB ${NEURALNOTE_CORE_ROOT}/onnxruntime/linux-x64/lib/libonnxruntime.so)
+    set(ONNXRUNTIME_INCLUDE_DIR ${ONNXRUNTIME_ROOT}/linux-x64/include)
+    set(ONNXRUNTIME_LIB ${ONNXRUNTIME_ROOT}/linux-x64/lib/libonnxruntime.so)
 endif()
 
 set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION ${ONNXRUNTIME_LIB})
+if(WIN32)
+    set_target_properties(onnxruntime PROPERTIES IMPORTED_IMPLIB ${ONNXRUNTIME_IMPLIB})
+endif()
 
 target_include_directories(neuralnote_core PUBLIC ${ONNXRUNTIME_INCLUDE_DIR})
 target_link_libraries(neuralnote_core PUBLIC onnxruntime)
@@ -59,6 +67,11 @@ if(NEURALNOTE_BUILD_CLI AND NOT ANDROID)
 
     set_target_properties(nn_transcriber_cli PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY ${NEURALNOTE_CORE_ROOT}/bin
-        BUILD_RPATH "$ORIGIN/../onnxruntime/linux-x64/lib"
     )
+
+    if(UNIX AND NOT APPLE)
+        set_target_properties(nn_transcriber_cli PROPERTIES
+            BUILD_RPATH "$ORIGIN/../../onnxruntime/linux-x64/lib"
+        )
+    endif()
 endif()

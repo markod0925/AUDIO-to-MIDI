@@ -6,4 +6,4 @@ build/
 .idea/
 .vscode/
 /.venv-tempo
-soundfonts/MuseScore_General.sf2
+third_party/onnxruntime/windows-x64/lib/onnxruntime.pdb

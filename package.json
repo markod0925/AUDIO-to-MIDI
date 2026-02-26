@@ -9,12 +9,14 @@
   },
   "scripts": {
     "build:nn:cli": "node scripts/build-neuralnote-cli.mjs",
+    "build:tempo:cli": "node scripts/build-tempocnn-cli.mjs",
+    "setup:onnx:windows": "node scripts/setup-onnxruntime-windows.mjs",
     "convert:audio:midi": "node bin/convert-audio-to-midi.mjs",
     "convert:audio:midi:all-mp3": "node scripts/convert-all-mp3-to-midi.mjs",
     "convert:audio:midi:ab": "node scripts/ab-compare-neuralnote.mjs",
     "optimize:audio:midi:welch": "node scripts/optimize-conversion-welch.mjs",
     "ui:audio:diagnostics": "node scripts/run-audio-diagnostics-ui.mjs",
-    "lint": "node --check src/index.mjs && node --check src/neuralnote.mjs && node --check src/tempo-bpm.mjs && node --check src/tempo-quantization.mjs && node --check src/audio-welch-compare.mjs && node --check bin/convert-audio-to-midi.mjs && node --check scripts/convert-all-mp3-to-midi.mjs && node --check scripts/run-audio-diagnostics-ui.mjs && node --check scripts/optimize-conversion-welch.mjs && node --check ui/audio-diagnostics/app.js",
+    "lint": "node --check src/index.mjs && node --check src/neuralnote.mjs && node --check src/tempo-bpm.mjs && node --check src/tempo-bpm-legacy.mjs && node --check src/tempo-bpm-onnx.mjs && node --check src/tempo-quantization.mjs && node --check src/audio-welch-compare.mjs && node --check bin/convert-audio-to-midi.mjs && node --check scripts/convert-all-mp3-to-midi.mjs && node --check scripts/run-audio-diagnostics-ui.mjs && node --check scripts/build-tempocnn-cli.mjs && node --check scripts/optimize-conversion-welch.mjs && node --check ui/audio-diagnostics/app.js",
     "test:smoke": "node scripts/smoke-test.mjs"
   },
   "dependencies": {

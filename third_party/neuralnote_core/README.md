@@ -7,8 +7,8 @@ Vendored C++ transcription core extracted from NeuralNote (`Lib/Model`, `Lib/Mod
 - `src/`: core transcription sources + JSON/PCM helpers
 - `modeldata/`: NeuralNote model files (`features_model.onnx` + CNN JSON weights)
 - `vendor/RTNeural`, `vendor/modules/Eigen`, `vendor/modules/json`: RTNeural dependencies
-- `onnxruntime/linux-x64`: ONNX Runtime headers + shared library for desktop CLI
-- `onnxruntime/android-arm64-v8a`: ONNX Runtime headers + shared library for Android JNI
+- `../onnxruntime/linux-x64`: ONNX Runtime headers + shared library for desktop CLI
+- `../onnxruntime/android-arm64-v8a`: ONNX Runtime headers + shared library for Android JNI
 - `cli/main.cpp`: executable entrypoint used by Node wrapper
 
 ## Build (Linux/WSL)

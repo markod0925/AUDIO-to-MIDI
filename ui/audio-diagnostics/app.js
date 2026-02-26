@@ -1,4 +1,9 @@
 const TRACK_KEYS = ['mp3', 'legacy', 'neuralnote', 'cli'];
+const PLAYBACK_QUALITY = {
+  DEFAULT: 'default',
+  BEST: 'best'
+};
+const DEFAULT_MIDI_VOICE_CAP = 48;
 const TRACK_LABELS = {
   mp3: 'MP3',
   legacy: 'Legacy MIDI',
@@ -19,7 +24,8 @@ const state = {
   totalDurationSec: 0,
   rafId: null,
   peakUpdateAtMs: 0,
-  isSeeking: false
+  isSeeking: false,
+  playbackQuality: PLAYBACK_QUALITY.DEFAULT
 };
 
 const el = {
@@ -33,7 +39,8 @@ const el = {
   testMp3: document.getElementById('test-mp3'),
   positionSlider: document.getElementById('position-slider'),
   positionLabel: document.getElementById('position-label'),
-  trackSelector: document.getElementById('track-selector')
+  trackSelector: document.getElementById('track-selector'),
+  playbackQuality: document.getElementById('playback-quality')
 };
 
 function setStatus(message, isError = false) {
@@ -79,6 +86,10 @@ function freqToNoteName(freq) {
 
 function toMidiFrequency(midiNumber) {
   return 440 * 2 ** ((Number(midiNumber) - 69) / 12);
+}
+
+function getMidiVoiceCap() {
+  return state.playbackQuality === PLAYBACK_QUALITY.BEST ? Number.POSITIVE_INFINITY : DEFAULT_MIDI_VOICE_CAP;
 }
 
 function disposeTrackModel(trackModel) {
@@ -198,23 +209,114 @@ function createMidiTrackModel(trackKey, midiTrackData) {
     Number(midiTrackData?.noteCount) || notes.length
   );
 
-  model.notes = notes;
+  model.notes = notes
+    .map((note) => ({
+      midi: Number(note?.midi),
+      time: Number(note?.time),
+      duration: Number(note?.duration),
+      velocity: Number(note?.velocity)
+    }))
+    .filter(
+      (note) =>
+        Number.isFinite(note.midi) &&
+        Number.isFinite(note.time) &&
+        Number.isFinite(note.duration) &&
+        note.duration > 0 &&
+        note.midi >= 0 &&
+        note.midi <= 127
+    )
+    .sort((left, right) => left.time - right.time);
+  model.activeVoices = [];
+  model.schedulerTimer = null;
+  model.scheduleIndex = 0;
+  model.scheduleOffsetSec = 0;
+  model.scheduleWhenSec = 0;
+  model.scheduleAheadSec = 1.25;
+  model.scheduleTickMs = 60;
 
-  model.start = (offsetSec, whenSec) => {
-    const offset = Math.max(0, Number(offsetSec) || 0);
-    for (const note of model.notes) {
-      const noteStart = Math.max(0, Number(note.time) || 0);
-      const noteDuration = Math.max(0, Number(note.duration) || 0);
+  function findScheduleStartIndex(offsetSec) {
+    let low = 0;
+    let high = model.notes.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      const note = model.notes[mid];
+      if (note.time + note.duration <= offsetSec) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    return low;
+  }
+
+  function pruneFinishedVoices(nowSec) {
+    if (model.activeVoices.length === 0) return;
+    const keep = [];
+    for (const voice of model.activeVoices) {
+      if (voice.endAt <= nowSec - 0.03) {
+        try {
+          voice.osc.disconnect();
+          voice.amp.disconnect();
+        } catch {
+          // best effort
+        }
+      } else {
+        keep.push(voice);
+      }
+    }
+    model.activeVoices = keep;
+  }
+
+  function enforceVoiceCap() {
+    const cap = getMidiVoiceCap();
+    if (!Number.isFinite(cap) || cap <= 0) return;
+    while (model.activeVoices.length > cap) {
+      const voice = model.activeVoices.shift();
+      if (!voice) break;
+      try {
+        voice.osc.stop();
+      } catch {
+        // already stopped
+      }
+      try {
+        voice.osc.disconnect();
+        voice.amp.disconnect();
+      } catch {
+        // best effort
+      }
+    }
+  }
+
+  function scheduleChunk() {
+    const now = state.audioContext.currentTime;
+    const elapsed = Math.max(0, now - model.scheduleWhenSec);
+    const playhead = model.scheduleOffsetSec + elapsed;
+    const windowStart = Math.max(model.scheduleOffsetSec, playhead - 0.03);
+    const windowEnd = playhead + model.scheduleAheadSec;
+
+    pruneFinishedVoices(now);
+
+    while (model.scheduleIndex < model.notes.length) {
+      const note = model.notes[model.scheduleIndex];
+      const noteStart = Math.max(0, note.time);
+      const noteDuration = Math.max(0, note.duration);
       const noteEnd = noteStart + noteDuration;
-      if (noteEnd <= offset) continue;
 
-      const effectiveStart = Math.max(noteStart, offset);
+      if (noteStart > windowEnd) break;
+      model.scheduleIndex += 1;
+
+      if (noteEnd <= windowStart) continue;
+
+      const effectiveStart = Math.max(noteStart, model.scheduleOffsetSec);
       const playDuration = noteEnd - effectiveStart;
       if (playDuration <= 0.005) continue;
 
-      const startAt = whenSec + (effectiveStart - offset);
-      const velocity = clamp(Number(note.velocity) || 0.5, 0.02, 1);
+      const startAt = model.scheduleWhenSec + (effectiveStart - model.scheduleOffsetSec);
+      const velocity = clamp(note.velocity || 0.5, 0.02, 1);
       const frequency = toMidiFrequency(note.midi);
+      if (!Number.isFinite(frequency) || frequency <= 0) continue;
+      const cap = getMidiVoiceCap();
+      if (Number.isFinite(cap) && model.activeVoices.length >= cap) continue;
 
       const osc = state.audioContext.createOscillator();
       const amp = state.audioContext.createGain();
@@ -236,11 +338,40 @@ function createMidiTrackModel(trackKey, midiTrackData) {
       amp.connect(model.sourceBus);
       osc.start(startAt);
       osc.stop(endAt + 0.01);
-      model.activeNodes.push(osc, amp);
+      model.activeVoices.push({ osc, amp, endAt: endAt + 0.01 });
+      enforceVoiceCap();
     }
+
+    if (playhead >= model.durationSeconds + 0.2 || model.scheduleIndex >= model.notes.length) {
+      pruneFinishedVoices(now + model.scheduleAheadSec + 0.2);
+      if (model.schedulerTimer) {
+        clearInterval(model.schedulerTimer);
+        model.schedulerTimer = null;
+      }
+    }
+  }
+
+  model.start = (offsetSec, whenSec) => {
+    const offset = Math.max(0, Number(offsetSec) || 0);
+    model.scheduleOffsetSec = offset;
+    model.scheduleWhenSec = Math.max(whenSec, state.audioContext.currentTime + 0.005);
+    model.scheduleIndex = findScheduleStartIndex(offset);
+
+    if (model.schedulerTimer) {
+      clearInterval(model.schedulerTimer);
+      model.schedulerTimer = null;
+    }
+
+    scheduleChunk();
+    model.schedulerTimer = setInterval(scheduleChunk, model.scheduleTickMs);
   };
 
   model.stop = () => {
+    if (model.schedulerTimer) {
+      clearInterval(model.schedulerTimer);
+      model.schedulerTimer = null;
+    }
+
     for (const node of model.activeNodes) {
       try {
         if (typeof node.stop === 'function') node.stop();
@@ -254,6 +385,21 @@ function createMidiTrackModel(trackKey, midiTrackData) {
       }
     }
     model.activeNodes = [];
+
+    for (const voice of model.activeVoices) {
+      try {
+        voice.osc.stop();
+      } catch {
+        // already stopped
+      }
+      try {
+        voice.osc.disconnect();
+        voice.amp.disconnect();
+      } catch {
+        // already disconnected
+      }
+    }
+    model.activeVoices = [];
   };
 
   return model;
@@ -265,10 +411,18 @@ function renderTrackMeta(trackModel, extra = {}) {
     : extra.bpmPending
       ? 'BPM: calcolo tempo-cnn in corso...'
       : 'BPM: n/d';
+  const tempoSource = normalizeText(extra.tempoSource || trackModel.tempoSource);
+  const tempoMapPoints = Number.isFinite(Number(extra.tempoMapPoints ?? trackModel.tempoMapPoints))
+    ? Number(extra.tempoMapPoints ?? trackModel.tempoMapPoints)
+    : null;
 
   const details = [
     `Durata: ${fmtTime(trackModel.durationSeconds)}`,
     `BPM: ${bpmText}`,
+    trackModel.trackKey === 'mp3' && tempoSource ? `Sorgente BPM: ${tempoSource}` : '',
+    trackModel.trackKey === 'mp3' && Number.isInteger(tempoMapPoints) && tempoMapPoints >= 0
+      ? `Punti tempo-map: ${tempoMapPoints}`
+      : '',
     trackModel.trackKey === 'mp3' ? '' : `Eventi MIDI: ${trackModel.noteCount}`
   ]
     .filter(Boolean)
@@ -323,13 +477,15 @@ function startPlaybackFromOffset(offsetSec) {
     setStatus(`Traccia '${state.selectedTrack}' non disponibile.`, true);
     return;
   }
-  // Run only selected track as audible audio to keep playback responsive.
-  activeModel.start(offset, when);
-  // Keep MP3 analysis alive even when a MIDI track is selected,
-  // so the MP3 spectrogram continues in sync while muted.
-  const mp3Track = state.trackModels.get('mp3');
-  if (mp3Track && mp3Track !== activeModel && typeof mp3Track.startAnalysis === 'function') {
-    mp3Track.startAnalysis(offset, when);
+
+  // Start every track in sync so each analyser sees real signal.
+  // Audible output remains controlled by setSelectedTrack() gains.
+  for (const model of state.trackModels.values()) {
+    if (model.trackKey === 'mp3' && model !== activeModel && typeof model.startAnalysis === 'function') {
+      model.startAnalysis(offset, when);
+      continue;
+    }
+    model.start(offset, when);
   }
   setSelectedTrack(state.selectedTrack);
 
@@ -488,66 +644,6 @@ function drawSpectrogramColumn(trackModel) {
   }
 }
 
-function updateSyntheticMidiSpectrum(trackModel, positionSec) {
-  const byteData = trackModel.data;
-  const floatData = trackModel.floatData;
-  const notes = Array.isArray(trackModel.notes) ? trackModel.notes : [];
-  const sampleRate = state.audioContext?.sampleRate || 44100;
-  const nyquist = sampleRate / 2;
-  const maxBin = Math.max(1, byteData.length - 1);
-  const active = [];
-  const nearFuture = [];
-
-  byteData.fill(0);
-  floatData.fill(-120);
-
-  // Notes are sorted by time. Build an active set around current transport time.
-  for (const note of notes) {
-    const start = Math.max(0, Number(note.time) || 0);
-    const duration = Math.max(0, Number(note.duration) || 0);
-    const end = start + duration;
-
-    if (start > positionSec + 0.15) break;
-    if (end >= positionSec - 0.02 && start <= positionSec + 0.02) {
-      active.push(note);
-      continue;
-    }
-    if (start > positionSec && start <= positionSec + 0.12) {
-      nearFuture.push(note);
-    }
-  }
-
-  const selected = (active.length > 0 ? active : nearFuture)
-    .slice()
-    .sort((left, right) => (Number(right.velocity) || 0) - (Number(left.velocity) || 0))
-    .slice(0, 20);
-
-  for (const note of selected) {
-    const freq = toMidiFrequency(Number(note.midi) || 0);
-    if (!Number.isFinite(freq) || freq <= 0 || freq >= nyquist) continue;
-
-    const start = Math.max(0, Number(note.time) || 0);
-    const duration = Math.max(0.01, Number(note.duration) || 0.01);
-    const progress = clamp((positionSec - start) / duration, 0, 1);
-    const env = progress < 0.15 ? progress / 0.15 : progress > 0.85 ? (1 - progress) / 0.15 : 1;
-    const velocity = clamp(Number(note.velocity) || 0.5, 0.05, 1);
-    const strength = clamp(velocity * Math.max(0.1, env), 0.05, 1);
-    const center = Math.round((freq / nyquist) * maxBin);
-
-    for (let spread = -3; spread <= 3; spread += 1) {
-      const idx = center + spread;
-      if (idx < 0 || idx > maxBin) continue;
-      const weight = spread === 0 ? 1 : spread === -1 || spread === 1 ? 0.72 : spread === -2 || spread === 2 ? 0.46 : 0.28;
-      const value = Math.round(clamp(strength * weight, 0, 1) * 255);
-      if (value > byteData[idx]) byteData[idx] = value;
-    }
-  }
-
-  for (let i = 0; i < byteData.length; i += 1) {
-    floatData[i] = -115 + (byteData[i] / 255) * 95;
-  }
-}
-
 function computeTopPeaks(trackModel, limit = 10) {
   const { floatData, analyser } = trackModel;
   const nyquist = state.audioContext.sampleRate / 2;
@@ -595,18 +691,11 @@ function animationLoop(nowMs) {
   if (shouldRefreshPeaks) state.peakUpdateAtMs = nowMs + 220;
 
   for (const trackModel of state.trackModels.values()) {
-    const syntheticMidi = trackModel.trackKey !== 'mp3' && trackModel.trackKey !== state.selectedTrack;
-    if (syntheticMidi) {
-      updateSyntheticMidiSpectrum(trackModel, positionSec);
-    } else {
-      trackModel.analyser.getByteFrequencyData(trackModel.data);
-    }
+    trackModel.analyser.getByteFrequencyData(trackModel.data);
     drawSpectrogramColumn(trackModel);
 
     if (shouldRefreshPeaks) {
-      if (!syntheticMidi) {
-        trackModel.analyser.getFloatFrequencyData(trackModel.floatData);
-      }
+      trackModel.analyser.getFloatFrequencyData(trackModel.floatData);
       const peaks = computeTopPeaks(trackModel, 10);
       renderPeaks(trackModel, peaks);
     }
@@ -622,6 +711,10 @@ function ensureAudioContext() {
   if (!state.rafId) {
     state.rafId = requestAnimationFrame(animationLoop);
   }
+}
+
+function normalizeText(value) {
+  return String(value || '').trim();
 }
 
 async function requestJson(url) {
@@ -699,13 +792,20 @@ async function loadCurrentSong() {
   updateTransportUi(0);
   setSelectedTrack('mp3');
 
-  setStatus(`Caricato: ${songPayload.title}. Calcolo BPM MP3 via tempo-cnn...`);
+  setStatus(`Caricato: ${songPayload.title}. Calcolo BPM MP3 via Tempo-CNN C++...`);
 
   try {
     const tempoPayload = await requestJson(`/api/tempo-bpm?id=${encodeURIComponent(selectedId)}`);
     const bpm = Number(tempoPayload.bpm);
     mp3Track.bpm = Number.isFinite(bpm) ? bpm : null;
-    renderTrackMeta(mp3Track);
+    mp3Track.tempoSource = normalizeText(tempoPayload.sourceLabel);
+    mp3Track.tempoMapPoints = Number.isFinite(Number(tempoPayload.tempoMapPoints))
+      ? Number(tempoPayload.tempoMapPoints)
+      : null;
+    renderTrackMeta(mp3Track, {
+      tempoSource: mp3Track.tempoSource,
+      tempoMapPoints: mp3Track.tempoMapPoints
+    });
     setStatus(`Caricato: ${songPayload.title}.`);
   } catch (error) {
     renderTrackMeta(mp3Track, { bpmPending: false });
@@ -791,6 +891,16 @@ function bindUiEvents() {
       startPlaybackFromOffset(resumeAt);
     }
   });
+
+  if (el.playbackQuality) {
+    el.playbackQuality.value = state.playbackQuality;
+    el.playbackQuality.addEventListener('change', () => {
+      const next = el.playbackQuality.value === PLAYBACK_QUALITY.BEST ? PLAYBACK_QUALITY.BEST : PLAYBACK_QUALITY.DEFAULT;
+      state.playbackQuality = next;
+      const label = next === PLAYBACK_QUALITY.BEST ? 'Best (senza voice cap)' : `default (voice cap ${DEFAULT_MIDI_VOICE_CAP})`;
+      setStatus(`Qualita playback: ${label}.`);
+    });
+  }
 }
 
 async function bootstrap() {

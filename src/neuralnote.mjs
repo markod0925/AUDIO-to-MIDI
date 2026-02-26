@@ -29,13 +29,13 @@ const BALANCED_PRESET = {
 };
 
 const NEURALNOTE_CLI_PRESET_DEFAULTS = {
-  noteSensitivity: 1 - BALANCED_PRESET.modelConfidenceThreshold,
-  splitSensitivity: 1 - BALANCED_PRESET.noteSegmentationThreshold,
-  minNoteDurationMs: BALANCED_PRESET.minNoteLengthMs,
-  melodiaTrick: BALANCED_PRESET.melodiaTrick,
-  minPitchHz: BALANCED_PRESET.minPitchHz,
-  maxPitchHz: BALANCED_PRESET.maxPitchHz,
-  energyTolerance: BALANCED_PRESET.energyTolerance
+  noteSensitivity: 0.671,
+  splitSensitivity: 0.825,
+  minNoteDurationMs: 8,
+  melodiaTrick: false,
+  minPitchHz: 1,
+  maxPitchHz: 3000,
+  energyTolerance: 21
 };
 
 const NEURALNOTE_CLI_ARG_NAMES = {
@@ -466,6 +466,18 @@ function toErrorMessage(error) {
   return String(error);
 }
 
+function resolveNeuralNoteCliBaseName() {
+  return process.platform === 'win32' ? 'nn_transcriber_cli.exe' : 'nn_transcriber_cli';
+}
+
+function resolveOnnxRuntimeSubdir() {
+  return process.platform === 'win32' ? 'windows-x64' : 'linux-x64';
+}
+
+function resolveOnnxRuntimeLibFileName() {
+  return process.platform === 'win32' ? 'onnxruntime.dll' : 'libonnxruntime.so';
+}
+
 function runNeuralNoteCli({ cliBinaryPath, modelDir, onnxLibDir, inputPath, outputPath, options, diagnostics, preset }) {
   return new Promise((resolve, reject) => {
     const args = [
@@ -482,8 +494,13 @@ function runNeuralNoteCli({ cliBinaryPath, modelDir, onnxLibDir, inputPath, outp
 
     const env = { ...process.env };
     if (onnxLibDir) {
-      const current = typeof env.LD_LIBRARY_PATH === 'string' && env.LD_LIBRARY_PATH.length > 0 ? env.LD_LIBRARY_PATH : '';
-      env.LD_LIBRARY_PATH = current ? `${onnxLibDir}${path.delimiter}${current}` : onnxLibDir;
+      if (process.platform === 'win32') {
+        const current = typeof env.PATH === 'string' && env.PATH.length > 0 ? env.PATH : '';
+        env.PATH = current ? `${onnxLibDir}${path.delimiter}${current}` : onnxLibDir;
+      } else {
+        const current = typeof env.LD_LIBRARY_PATH === 'string' && env.LD_LIBRARY_PATH.length > 0 ? env.LD_LIBRARY_PATH : '';
+        env.LD_LIBRARY_PATH = current ? `${onnxLibDir}${path.delimiter}${current}` : onnxLibDir;
+      }
     }
     if (diagnostics?.enabled) {
       env.GH_NEURALNOTE_CPP_DIAG = '1';
@@ -702,14 +719,16 @@ function runNeuralNoteCli({ cliBinaryPath, modelDir, onnxLibDir, inputPath, outp
 
 export function createAudioToMidiConverter(config = {}) {
   const cliBinaryPath = path.resolve(
-    normalizeText(config.cliBinaryPath) || path.resolve(process.cwd(), 'third_party/neuralnote_core/bin/nn_transcriber_cli')
+    normalizeText(config.cliBinaryPath)
+      || path.resolve(process.cwd(), 'third_party/neuralnote_core/bin', resolveNeuralNoteCliBaseName())
   );
   const modelDir = path.resolve(
     normalizeText(config.modelDir) || path.resolve(process.cwd(), 'third_party/neuralnote_core/modeldata')
   );
   const modelDirLabel = normalizeText(config.modelDirLabel) || 'third_party/neuralnote_core/modeldata';
   const onnxLibDir = path.resolve(
-    normalizeText(config.onnxLibDir) || path.resolve(process.cwd(), 'third_party/neuralnote_core/onnxruntime/linux-x64/lib')
+    normalizeText(config.onnxLibDir)
+      || path.resolve(process.cwd(), 'third_party/onnxruntime', resolveOnnxRuntimeSubdir(), 'lib')
   );
 
   const fallbackMidiBaseName = normalizeText(config.fallbackMidiBaseName) || 'upload';
@@ -763,7 +782,7 @@ export function createAudioToMidiConverter(config = {}) {
 
     await fs.access(cliBinaryPath);
     await Promise.all(requiredModelFiles.map((fileName) => fs.access(path.join(modelDir, fileName))));
-    await fs.access(path.join(onnxLibDir, 'libonnxruntime.so'));
+    await fs.access(path.join(onnxLibDir, resolveOnnxRuntimeLibFileName()));
 
     return {
       modelDir,

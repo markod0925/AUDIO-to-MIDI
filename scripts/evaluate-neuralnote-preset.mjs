@@ -233,6 +233,14 @@ function parsePresetJson(rawValue) {
   return parsed;
 }
 
+function resolveCliBaseName(baseName) {
+  return process.platform === 'win32' ? `${baseName}.exe` : baseName;
+}
+
+function resolveOnnxRuntimeSubdir() {
+  return process.platform === 'win32' ? 'windows-x64' : 'linux-x64';
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
@@ -264,8 +272,8 @@ async function main() {
   const neuralnoteConverter = createNeuralNoteConverter({
     modelDir: path.join(PROJECT_ROOT, 'third_party/neuralnote_core/modeldata'),
     modelDirLabel: 'third_party/neuralnote_core/modeldata',
-    cliBinaryPath: path.join(PROJECT_ROOT, 'third_party/neuralnote_core/bin/nn_transcriber_cli'),
-    onnxLibDir: path.join(PROJECT_ROOT, 'third_party/neuralnote_core/onnxruntime/linux-x64/lib')
+    cliBinaryPath: path.join(PROJECT_ROOT, 'third_party/neuralnote_core/bin', resolveCliBaseName('nn_transcriber_cli')),
+    onnxLibDir: path.join(PROJECT_ROOT, 'third_party/onnxruntime', resolveOnnxRuntimeSubdir(), 'lib')
   });
 
   await legacyConverter.assertModelReady();
