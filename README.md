@@ -122,7 +122,7 @@ Note: `onnxruntime.pdb` is large and should not be committed to GitHub; it is ig
 
 ## SoundFont Download (not stored in repo)
 
-`soundfonts/` should not be committed with large `.sf2/.sf3` assets.
+`soundfonts/` should not be committed with large `.sf2/.sf3` assets. Right now it contains only a .sf3 file large enough to be committed in the project.
 
 Recommended source for `MuseScore_General`:
 
